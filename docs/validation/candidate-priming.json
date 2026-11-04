@@ -1,0 +1,100 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "case": "clear-prefill-ready",
+      "frames": 8192,
+      "headPcmExactToIndependentOracle": true,
+      "headNonSilentBeforeReady": true
+    },
+    {
+      "case": "ready-wait",
+      "pcmAndSourceCursorUnchanged": true
+    },
+    {
+      "case": "prime-e1m1",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-e1m2",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-e1m3",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-e1m4",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-e1m5",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-e1m6",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-e1m7",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-e1m8",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-e1m9",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-inter",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-intro",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-victor",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "prime-introa",
+      "frames": 8192,
+      "musicAndOriginalPistolExact": true
+    },
+    {
+      "case": "start-ack-continuation",
+      "futureFrames": 1248,
+      "firstHeadRetained": true,
+      "noSourceSkipOrRepeat": true,
+      "underruns": 0
+    },
+    {
+      "case": "0181-reproduced",
+      "readyWithSilentEntireRing": true,
+      "emptyQueuedBlockSeconds": 21.845333333333333
+    }
+  ],
+  "realGPUShader": true,
+  "consoleExecuted": false,
+  "primedFrames": 8192,
+  "hostPcmCopies": 0,
+  "audioOutCallsDuringPlay": 0,
+  "ringSeconds": 21.845333333333333,
+  "afterSHA256": "d551a888a4137327e4830c6e1e1d549de3900950e5353765fbf64e4057a79158",
+  "limit": "Physical DSP prefetch/queue latency remains a separate console check; a shorter descriptor decreases the finite queue horizon with the same descriptor count."
+}

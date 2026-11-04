@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "platformVersion": "0.21.0",
+  "platformCommit": "4340a44836b94dc6497dd12b0a9d5e91216e590d",
+  "dryRunWritesNothing": true,
+  "bothModulesVerified": true,
+  "bothVisibilityPoliciesUpdated": true,
+  "backupsMatchOriginals": true,
+  "idempotentInstallation": true,
+  "existingQualifiedProviderRetained": true,
+  "corruptedPackageRejected": true,
+  "consoleAccessed": false
+}

@@ -1,0 +1,16 @@
+{
+  "passed": true,
+  "cases": 18,
+  "distinctDescriptors": 32,
+  "hostAudioCallsAfterStartBeforeClose": 0,
+  "PCMReads": 0,
+  "PCMCopies": 0,
+  "mockedProvider": true,
+  "appendAndStartRequirePrimedPcm": true,
+  "consoleAccessed": false,
+  "ambiguousOwnershipRetained": true,
+  "recoveriesKeepDeviceOpen": true,
+  "sourceSHA256": {
+    "owner": "951620f2d418c615562852848a64032d3dd716217202fdde98595e5d90eced77"
+  }
+}

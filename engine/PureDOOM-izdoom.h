@@ -8495,6 +8495,13 @@ void AM_Ticker(void)
 //
 void AM_clearFB(int color)
 {
+    // One completed GPU fill replaces the interpreted framebuffer loop.
+    // The original CPU line renderer resumes only after it is complete.
+    if(f_w==320&&f_h>=13&&f_h<=200&&((uintptr_t)fb&3u)==0u){
+        raster_append(7,(uint32_t)(uintptr_t)fb,(uint32_t)(byte)color*0x01010101u,0,(uint32_t)(f_w*f_h),0,0,0,0);
+        raster_flush();return;
+    }
+    raster_flush();
     doom_memset(fb, color, f_w * f_h);
 }
 
@@ -9297,6 +9304,8 @@ void D_Display(void)
     if (gamestate == GS_LEVEL && !automapactive && gametic)
         R_RenderPlayerView(&players[displayplayer]);
 
+    // World projection is wide; UI artwork retains the classic pixel aspect.
+    raster_ui_wide = gamestate == GS_LEVEL && !automapactive;
     if (gamestate == GS_LEVEL && gametic)
         HU_Drawer();
 
@@ -9346,6 +9355,11 @@ void D_Display(void)
     NetUpdate();         // send out any new accumulation
 
 
+    raster_ui_wide = 0;
+    if (gamestate != GS_LEVEL || automapactive)
+        raster_fit_frame(screens[0]);
+
+    // Both wipe endpoints are now in the same 16:9 canvas.
     // normal update
     is_wiping_screen = wipe;
     if (!wipe)
@@ -21030,11 +21044,20 @@ fixed_t FixedDiv2(fixed_t a, fixed_t b)
     unsigned ua = a < 0 ? 0u - (unsigned)a : (unsigned)a;
     unsigned ub = b < 0 ? 0u - (unsigned)b : (unsigned)b;
     if (!ub) { I_Error("Error: FixedDiv: divide by zero"); return 0; }
-    unsigned quotient = ua / ub, remainder = ua % ub;
-    for (unsigned i = 0; i < 16; ++i) {
-        quotient <<= 1;
-        if (remainder >= ub - remainder) { remainder -= ub - remainder; quotient |= 1; }
-        else remainder <<= 1;
+    unsigned quotient;
+    // Keep all arithmetic unsigned, including the original low-32-bit
+    // wrap behavior. Each fast case fits a native 32-bit division.
+    if(ua<=65535u)quotient=(ua<<16)/ub;
+    else if((ub&65535u)==0u)quotient=ua/(ub>>16);
+    else{
+        unsigned remainder=ua%ub;
+        quotient=ua/ub;
+        if(remainder<=65535u)quotient=(quotient<<16)|((remainder<<16)/ub);
+        else for(unsigned i=0;i<16;i++){
+            quotient<<=1;
+            if(remainder>=ub-remainder){remainder-=ub-remainder;quotient|=1;}
+            else remainder<<=1;
+        }
     }
     return (a < 0) != (b < 0) ? (fixed_t)(0u - quotient) : (fixed_t)quotient;
 
@@ -24687,13 +24710,18 @@ void P_RecursiveSound(sector_t* sec, int soundblocks)
         else
             other = sides[check->sidenum[0]].sector;
 
+        int nextblocks = soundblocks;
         if (check->flags & ML_SOUNDBLOCK)
         {
-            if (!soundblocks)
-                P_RecursiveSound(other, 1);
+            if (soundblocks)
+                continue;
+            nextblocks = 1;
         }
-        else
-            P_RecursiveSound(other, soundblocks);
+        // Preserve line-opening side effects and traversal order, but avoid
+        // entering another recursive frame just to return at its first test.
+        if (other->validcount != validcount
+            || other->soundtraversed > nextblocks + 1)
+            P_RecursiveSound(other, nextblocks);
     }
 }
 
@@ -30569,7 +30597,27 @@ void P_NightmareRespawn(mobj_t* mobj)
 //
 // P_MobjThinker
 //
+#ifdef IZDOOM_FAST_THINKER
+static void __attribute__((noinline)) P_MobjThinkerActive(mobj_t* mobj);
+static inline __attribute__((always_inline)) void P_MobjThinkerFast(mobj_t* mobj)
+{
+    // These cases perform exactly the writes of the original body, but
+    // avoid entering the large movement/state-transition call frame.
+    if(!mobj->momx&&!mobj->momy&&!(mobj->flags&MF_SKULLFLY)&&
+       mobj->z==mobj->floorz&&!mobj->momz){
+        if(mobj->tics>1){mobj->tics--;return;}
+        if(mobj->tics==-1&&(!(mobj->flags&MF_COUNTKILL)||!respawnmonsters))return;
+    }
+    P_MobjThinkerActive(mobj);
+}
 void P_MobjThinker(mobj_t* mobj)
+{
+    P_MobjThinkerFast(mobj);
+}
+static void __attribute__((noinline)) P_MobjThinkerActive(mobj_t* mobj)
+#else
+void P_MobjThinker(mobj_t* mobj)
+#endif
 {
     // momentum movement
     if (mobj->momx
@@ -33146,22 +33194,39 @@ void P_GroupLines(void)
 
     // build line tables for each sector        
     linebuffer = Z_Malloc(total * sizeof(line_t*), PU_LEVEL, 0);
+    // Reserve exactly the original contiguous per-sector slices.
+    sector = sectors;
+    for (i = 0; i < numsectors; i++, sector++)
+    {
+        sector->lines = linebuffer;
+        linebuffer += sector->linecount;
+        sector->linecount = 0;
+    }
+    // Visiting lines in original order preserves the exact order of every
+    // sector list, including self-referencing two-sided lines.
+    li = lines;
+    for (i = 0; i < numlines; i++, li++)
+    {
+        sector = li->frontsector;
+        sector->lines[sector->linecount++] = li;
+        if (li->backsector && li->backsector != sector)
+        {
+            sector = li->backsector;
+            sector->lines[sector->linecount++] = li;
+        }
+    }
     sector = sectors;
     for (i = 0; i < numsectors; i++, sector++)
     {
         M_ClearBox(bbox);
-        sector->lines = linebuffer;
-        li = lines;
-        for (j = 0; j < numlines; j++, li++)
+        for (j = 0; j < sector->linecount; j++)
         {
-            if (li->frontsector == sector || li->backsector == sector)
-            {
-                *linebuffer++ = li;
-                M_AddToBox(bbox, li->v1->x, li->v1->y);
-                M_AddToBox(bbox, li->v2->x, li->v2->y);
-            }
+            li = sector->lines[j];
+            M_AddToBox(bbox, li->v1->x, li->v1->y);
+            M_AddToBox(bbox, li->v2->x, li->v2->y);
         }
-        if (linebuffer - sector->lines != sector->linecount)
+        line_t** expected_end=i+1<numsectors?(sector+1)->lines:linebuffer;
+        if (expected_end - sector->lines != sector->linecount)
             I_Error("Error: P_GroupLines: miscounted");
 
         // set the degenmobj_t to the middle of the bounding box
@@ -33284,9 +33349,13 @@ void P_SetupLevel(int episode, int map, int playermask, skill_t skill)
     // set up world state
     P_SpawnSpecials();
 
-    // preload graphics
+    // The direct GPU renderer already owns the complete graphics atlas.
+    // Keep lazy WAD access for menus/UI, but avoid a second unused world
+    // texture/flat/sprite cache for the software renderer.
+#ifndef IZDOOM_GPU_ASSET_ATLAS
     if (precache)
         R_PrecacheLevel();
+#endif
 }
 
 
@@ -33520,37 +33589,20 @@ doom_boolean P_CrossSubsector(int num)
 //
 doom_boolean P_CrossBSPNode(int bspnum)
 {
-    node_t* bsp;
-    int side;
-
-    if (bspnum & NF_SUBSECTOR)
+    while (!(bspnum & NF_SUBSECTOR))
     {
-        if (bspnum == -1)
-            return P_CrossSubsector(0);
-        else
-            return P_CrossSubsector(bspnum & (~NF_SUBSECTOR));
+        node_t* bsp=&nodes[bspnum];
+        int side=P_DivlineSide(strace.x,strace.y,(divline_t*)bsp);
+        if(side==2)side=0;
+        // Both endpoint tests are pure and the trace/node data is stable
+        // for the entire sight query. Avoid a call when only one child
+        // can be crossed; preserve original front-to-back visit order.
+        int endside=P_DivlineSide(t2x,t2y,(divline_t*)bsp);
+        if(side==endside){bspnum=bsp->children[side];continue;}
+        if(!P_CrossBSPNode(bsp->children[side]))return false;
+        bspnum=bsp->children[side^1];
     }
-
-    bsp = &nodes[bspnum];
-
-    // decide which side the start point is on
-    side = P_DivlineSide(strace.x, strace.y, (divline_t*)bsp);
-    if (side == 2)
-        side = 0; // an "on" should cross both sides
-
-    // cross the starting side
-    if (!P_CrossBSPNode(bsp->children[side]))
-        return false;
-
-    // the partition plane is crossed here
-    if (side == P_DivlineSide(t2x, t2y, (divline_t*)bsp))
-    {
-        // the line doesn't touch the other side
-        return true;
-    }
-
-    // cross the ending side                
-    return P_CrossBSPNode(bsp->children[side ^ 1]);
+    return P_CrossSubsector(bspnum==-1?0:bspnum&(~NF_SUBSECTOR));
 }
 
 
@@ -35594,6 +35646,13 @@ void P_RunThinkers(void)
         }
         else
         {
+#ifdef IZDOOM_FAST_THINKER
+            // Keep the public callback identity for game and renderer users.
+            // Other callbacks retain the original indirect dispatch path.
+            if (currentthinker->function.acp1 == (actionf_p1)P_MobjThinker)
+                P_MobjThinkerFast((mobj_t*)currentthinker);
+            else
+#endif
             if (currentthinker->function.acp1)
                 currentthinker->function.acp1(currentthinker);
         }
@@ -36597,6 +36656,7 @@ int lastspritelump;
 int numspritelumps;
 
 int numtextures;
+static unsigned iz_texture_revision=1;
 texture_t** textures;
 
 int* texturewidthmask;
@@ -36865,6 +36925,7 @@ byte* R_GetColumn(int tex, int col)
 //
 void R_InitTextures(void)
 {
+    ++iz_texture_revision;
     maptexture_t* mtexture;
     texture_t* texture;
     mappatch_t* mpatch;
@@ -37063,6 +37124,9 @@ void R_InitSpriteLumps(void)
 {
     int i;
     patch_t* patch;
+#ifdef IZDOOM_GPU_ASSET_ATLAS
+    patch_t header;
+#endif
 
     firstspritelump = W_GetNumForName("S_START") + 1;
     lastspritelump = W_GetNumForName("S_END") - 1;
@@ -37077,7 +37141,13 @@ void R_InitSpriteLumps(void)
         if (!(i & 63))
             doom_print(".");
 
+#ifdef IZDOOM_GPU_ASSET_ATLAS
+        const unsigned char* raw=embedded_sprite_header(firstspritelump+i);
+        if(raw){doom_memcpy(&header,raw,8);patch=&header;}
+        else patch=W_CacheLumpNum(firstspritelump+i,PU_CACHE);
+#else
         patch = W_CacheLumpNum(firstspritelump + i, PU_CACHE);
+#endif
         spritewidth[i] = SHORT(patch->width) << FRACBITS;
         spriteoffset[i] = SHORT(patch->leftoffset) << FRACBITS;
         spritetopoffset[i] = SHORT(patch->topoffset) << FRACBITS;
@@ -37160,10 +37230,22 @@ int R_CheckTextureNumForName(char* name)
     if (name[0] == '-')
         return 0;
 
+    typedef struct { unsigned revision,a,b; int result; } iz_texture_entry;
+    static iz_texture_entry iz_texture_names[256];
+    unsigned a=0,b=0;
+    for(unsigned k=0;k<8;k++){
+        unsigned value=(unsigned)doom_toupper((unsigned char)name[k]);
+        if(k<4)a|=value<<(k*8);else b|=value<<((k-4)*8);
+        if(!name[k])break;
+    }
+    unsigned hash=(a^(a>>16)^(b*0x9e3779b1u))&255u;
+    iz_texture_entry* entry=&iz_texture_names[hash];
+    if(entry->revision==iz_texture_revision&&entry->a==a&&entry->b==b)return entry->result;
+    entry->revision=iz_texture_revision;entry->a=a;entry->b=b;entry->result=-1;
     for (i = 0; i < numtextures; i++)
-        if (!doom_strncasecmp(textures[i]->name, name, 8))
-            return i;
-
+        if (!doom_strncasecmp(textures[i]->name, name, 8)){
+            entry->result=i;return i;
+        }
     return -1;
 }
 
@@ -38323,9 +38405,11 @@ void R_InitTextureMapping(void)
     // Scan viewangletox[] to generate xtoviewangle[]:
     // xtoviewangle will give the smallest view angle
     // that maps to x.        
-    for (x = 0; x <= viewwidth; x++)
+    // The generated viewangletox table is monotonic decreasing. Visit
+    // screen columns in reverse so each table element is scanned once.
+    i = 0;
+    for (x = viewwidth; x >= 0; x--)
     {
-        i = 0;
         while (viewangletox[i] > x)
             i++;
         xtoviewangle[x] = (i << ANGLETOFINESHIFT) - ANG90;
@@ -40799,7 +40883,7 @@ void S_StopChannel(int cnum);
 //  allocates channel buffer, sets S_sfx lookup.
 //
 void S_Init(int sfxVolume, int musicVolume)
-{ /* Audio omitted from this build. */ }
+{ snd_SfxVolume=sfxVolume; iz_music_volume(musicVolume); iz_audio_reset(); }
 
 
 //
@@ -40808,60 +40892,98 @@ void S_Init(int sfxVolume, int musicVolume)
 //  determines music if any, changes music.
 //
 void S_Start(void)
-{ /* Audio omitted from this build. */ }
+{
+    int mnum; iz_audio_reset();
+    // start new music for the level
+    mus_paused = 0;
+
+    if (gamemode == commercial)
+        mnum = mus_runnin + gamemap - 1;
+    else
+    {
+        int spmus[] =
+        {
+            // Song - Who? - Where?
+
+            mus_e3m4,        // American        e4m1
+            mus_e3m2,        // Romero        e4m2
+            mus_e3m3,        // Shawn        e4m3
+            mus_e1m5,        // American        e4m4
+            mus_e2m7,        // Tim         e4m5
+            mus_e2m4,        // Romero        e4m6
+            mus_e2m6,        // J.Anderson        e4m7 CHIRON.WAD
+            mus_e2m5,        // Shawn        e4m8
+            mus_e1m9        // Tim                e4m9
+        };
+
+        if (gameepisode < 4)
+            mnum = mus_e1m1 + (gameepisode - 1) * 9 + gamemap - 1;
+        else
+            mnum = spmus[gamemap - 1];
+    }
+
+    // HACK FOR COMMERCIAL
+    //  if (commercial && mnum > mus_e3m9)
+    //      mnum -= mus_e3m9;
+
+    S_ChangeMusic(mnum, true);
+
+
+}
+
 
 
 void S_StartSoundAtVolume(void* origin_p, int sfx_id, int volume)
-{ /* Audio omitted from this build. */ }
+{ iz_audio_start(origin_p,sfx_id,volume); }
 
 
 void S_StartSound(void* origin, int sfx_id)
-{ /* Audio omitted from this build. */ }
+{ iz_audio_start(origin,sfx_id,snd_SfxVolume); }
 
 
 void S_StopSound(void* origin)
-{ /* Audio omitted from this build. */ }
+{ iz_audio_stop(origin); }
 
 
 //
 // Stop and resume music, during game PAUSE.
 //
 void S_PauseSound(void)
-{ /* Audio omitted from this build. */ }
+{ iz_music_pause(1); }
 
 
 void S_ResumeSound(void)
-{ /* Audio omitted from this build. */ }
+{ iz_music_pause(0); }
 
 
 //
 // Updates music & sounds
 //
 void S_UpdateSounds(void* listener_p)
-{ /* Audio omitted from this build. */ }
+{ iz_audio_update(listener_p); }
 
 
 void S_SetMusicVolume(int volume)
-{ /* Audio omitted from this build. */ }
+{ iz_music_volume(volume); }
 
 
 void S_SetSfxVolume(int volume)
-{ /* Audio omitted from this build. */ }
+{ snd_SfxVolume=volume<0?0:volume>15?15:volume; }
 
 
 //
 // Starts some music with the music id found in sounds.h.
 //
 void S_StartMusic(int m_id)
-{ /* Audio omitted from this build. */ }
+{ iz_music_change(m_id,0); }
 
 
 void S_ChangeMusic(int musicnum, int looping)
-{ /* Audio omitted from this build. */ }
+{ iz_music_change(musicnum,looping); }
 
 
 void S_StopMusic(void)
-{ /* Audio omitted from this build. */ }
+{ iz_music_change(0,0); }
 
 
 void S_StopChannel(int cnum)
@@ -44909,6 +45031,17 @@ void V_CopyRect(int srcx,
 //
 void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
 {
+    if(((uintptr_t)patch&3u)==0u){
+        int px=x-SHORT(patch->leftoffset),py=y-SHORT(patch->topoffset);
+        int width=SHORT(patch->width),height=SHORT(patch->height);
+        if((unsigned)scrn<5u&&px>=0&&py>=0&&width>0&&height>0&&
+           px<=320-width&&py<=200-height){
+            if(!scrn)V_MarkRect(px,py,width,height);
+            raster_append(5,(uint32_t)(uintptr_t)screens[scrn],(uint32_t)(uintptr_t)patch,
+                          0,(uint32_t)(width*height),(uint32_t)px,(uint32_t)py,(uint32_t)width,(uint32_t)height);
+            return;
+        }
+    }
     raster_flush();
     int count;
     int col;
@@ -45105,7 +45238,6 @@ void V_DrawPatchRectDirect(int x, int y, int scrn, patch_t* patch, int src_x, in
 //
 void V_DrawPatchDirect(int x, int y, int scrn, patch_t* patch)
 {
-    raster_flush();
     V_DrawPatch(x, y, scrn, patch);
 }
 
@@ -45191,6 +45323,7 @@ void V_Init(void)
 }
 lumpinfo_t* lumpinfo;
 int numlumps;
+static unsigned iz_lump_revision=1;
 void** lumpcache;
 int reloadlump;
 char* reloadname;
@@ -45260,6 +45393,7 @@ void ExtractFileBase(char* path, char* dest)
 // But: the reload feature is a fragile hack...
 void W_AddFile(char* filename)
 {
+    ++iz_lump_revision;
     wadinfo_t header;
     lumpinfo_t* lump_p;
     unsigned i;
@@ -45435,6 +45569,7 @@ void W_Reload(void)
 //
 void W_InitMultipleFiles(char** filenames)
 {
+    ++iz_lump_revision;
     int                size;
 
     // open all the files, load headers, and count lumps
@@ -45511,6 +45646,16 @@ int W_CheckNumForName(char* name)
     v1 = name8.x[0];
     v2 = name8.x[1];
 
+    // A cached result still represents the original reverse-order search.
+    // Invalidate on directory changes, including reinitialization in place.
+    typedef struct { unsigned revision; int a,b,result; } iz_name_entry;
+    static iz_name_entry iz_names[256];
+    unsigned iz_hash=((unsigned)v1^((unsigned)v1>>16)^((unsigned)v2*0x9e3779b1u))&255u;
+    iz_name_entry* iz_entry=&iz_names[iz_hash];
+    if(iz_entry->revision==iz_lump_revision&&iz_entry->a==v1&&iz_entry->b==v2)
+        return iz_entry->result;
+    iz_entry->revision=iz_lump_revision;iz_entry->a=v1;iz_entry->b=v2;
+    iz_entry->result=-1;
 
     // scan backwards so patch lump files take precedence
     lump_p = lumpinfo + numlumps;
@@ -45520,7 +45665,8 @@ int W_CheckNumForName(char* name)
         if (*(int*)lump_p->name == v1
             && *(int*)&lump_p->name[4] == v2)
         {
-            return (int)(lump_p - lumpinfo);
+            iz_entry->result=(int)(lump_p-lumpinfo);
+            return iz_entry->result;
         }
     }
 
@@ -46075,7 +46221,7 @@ static int sp_state;
 
 void WI_slamBackground(void)
 {
-    doom_memcpy(screens[0], screens[1], SCREENWIDTH * SCREENHEIGHT);
+    raster_append(4,(uint32_t)(uintptr_t)screens[0],(uint32_t)(uintptr_t)screens[1],0,64000,0,0,0,0);
     V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT);
 }
 

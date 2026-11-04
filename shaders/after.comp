@@ -4,6 +4,7 @@ layout(local_size_x=256) in;
 layout(set=0,binding=1,std430) buffer VmMemory { uint words[]; } vm;
 #define MEM(a) vm.words[(a)>>2u]
 #include "../src/pacing-clock.h"
+#include "../sdk/include/state.glsl"
 const uint LIMIT=0x02000000u,STATE=0x100u,QUEUE=0x2000u,STRIDE=40u,CAPACITY=1024u;
 shared uint pending,count,errorCode;
 uint byteAt(uint a){return (MEM(a)>>((a&3u)*8u))&255u;}
@@ -18,6 +19,96 @@ void rasterPass(){
  for(uint command=0u;command<count;command++){
   uint q=QUEUE+command*STRIDE,op=MEM(q),dest=MEM(q+4u),src=MEM(q+8u),map=MEM(q+12u),n=MEM(q+16u);
   uint a=MEM(q+20u),b=MEM(q+24u),c=MEM(q+28u),d=MEM(q+32u);
+  if(op==8u){
+   // Preserve source before remapping: one lane owns each destination word.
+   bool valid=n==64000u&&(dest&3u)==0u&&src==0x1f40000u&&dest<=LIMIT-64000u&&
+    !overlaps(dest,64000u,src,64000u)&&!overlaps(dest,64000u,QUEUE,CAPACITY*STRIDE)&&!overlaps(dest,64000u,STATE,32u);
+   if(!valid&&lane==0u)errorCode=7u;
+   barrier();if(errorCode!=0u)break;
+   for(uint word=lane;word<16000u;word+=256u)MEM(src+word*4u)=MEM(dest+word*4u);
+   memoryBarrierBuffer();barrier();
+   for(uint word=lane;word<16000u;word+=256u){
+    uint packed=0u;
+    for(uint j=0u;j<4u;j++){
+     uint p=word*4u+j,x=p%320u,y=p/320u;
+     // 320 logical columns occupy 240 canvas columns (classic 4:3).
+     uint value=x>=40u&&x<280u?byteAt(src+y*320u+((x-40u)*4u+2u)/3u):0u;
+     packed|=value<<(j*8u);
+    }
+    MEM(dest+word*4u)=packed;
+   }
+   memoryBarrierBuffer();barrier();continue;
+  }
+  if(op==7u){
+   bool valid=n>=4096u&&n<=64000u&&(n&3u)==0u&&(dest&3u)==0u&&dest>=0x600000u&&dest<=0x1200000u-n;
+   if(!valid&&lane==0u)errorCode=7u;
+   barrier();if(errorCode!=0u)break;
+   for(uint word=lane;word<n/4u;word+=256u)MEM(dest+word*4u)=src;
+   memoryBarrierBuffer();barrier();continue;
+  }
+  if(op==5u){
+   bool valid=(dest&3u)==0u&&(src&3u)==0u&&dest<=LIMIT-64000u&&
+    a<320u&&b<200u&&c>0u&&d>0u&&c<=320u-a&&d<=200u-b&&n==c*d&&
+    src<=LIMIT-(8u+4u*c)&&!overlaps(dest,64000u,src,8u+4u*c)&&
+    !overlaps(dest,64000u,QUEUE,CAPACITY*STRIDE)&&!overlaps(dest,64000u,STATE,32u);
+   if(valid)valid=(byteAt(src)|(byteAt(src+1u)<<8u))==c&&(byteAt(src+2u)|(byteAt(src+3u)<<8u))==d;
+   if(!valid&&lane==0u)errorCode=7u;
+   barrier();if(errorCode!=0u)break;
+   // Validate every source column before any output word is written.
+   for(uint col=lane;col<c;col+=256u){
+    uint offset=MEM(src+8u+col*4u),post=0u;bool good=offset<LIMIT-src,ended=false;
+    if(good)post=src+offset;
+    for(uint j=0u;j<256u&&good;j++){
+     if(post>=LIMIT||overlaps(dest,64000u,post,1u)){good=false;break;}
+     uint top=byteAt(post);if(top==255u){ended=true;break;}
+     if(post>LIMIT-4u){good=false;break;}
+     uint len=byteAt(post+1u);
+     if(top+len>d||post>LIMIT-(len+4u)||overlaps(dest,64000u,post,len+4u)){good=false;break;}
+     post+=len+4u;
+    }
+    if(!good||!ended)atomicOr(errorCode,7u);
+   }
+   barrier();if(errorCode!=0u)break;
+   // One lane owns a four-column destination-word group for every row.
+   // Partial edge words retain bytes outside the patch. Traverse each source
+   // post once, preserving original overwrite order and transparent bytes.
+   // The complete original validation above remains authoritative.
+   uint wide=MEM(q+36u);
+   if(wide>1u&&lane==0u)errorCode=7u;
+   barrier();if(errorCode!=0u)break;
+   // Mapping is based on destination pixel centres. Ceil((3*a-2)/4)
+   // has a nonnegative exact integer form (3*a+1)/4 for a>=0.
+   uint left=wide!=0u?40u+(3u*a+1u)/4u:a;
+   uint right=wide!=0u?40u+(3u*(a+c)+1u)/4u:a+c;
+   uint firstX=left&~3u,groups=((right+3u)>>2u)-(left>>2u);
+   for(uint group=lane;group<groups;group+=256u){
+    uint wordX=firstX+group*4u;
+    for(uint j=0u;j<4u;j++){
+     uint x=wordX+j;if(x<left||x>=right)continue;
+     uint logical=wide!=0u?((x-40u)*4u+2u)/3u:x;
+     uint post=src+MEM(src+8u+(logical-a)*4u),shift=j*8u;
+     for(uint k=0u;k<256u;k++){
+      uint top=byteAt(post);if(top==255u)break;
+      uint len=byteAt(post+1u);
+      for(uint row=0u;row<len;row++){
+       uint address=dest+(b+top+row)*320u+wordX;
+       uint packed=MEM(address),value=byteAt(post+3u+row);
+       MEM(address)=(packed&~(255u<<shift))|(value<<shift);
+      }
+      post+=len+4u;
+     }
+    }
+   }
+   memoryBarrierBuffer();barrier();continue;
+  }
+  if(op==4u){
+   bool valid=n==64000u&&(dest&3u)==0u&&(src&3u)==0u&&dest<=LIMIT-64000u&&src<=LIMIT-64000u&&
+    !overlaps(dest,64000u,src,64000u)&&!overlaps(dest,64000u,QUEUE,CAPACITY*STRIDE)&&!overlaps(dest,64000u,STATE,32u);
+   if(!valid&&lane==0u)errorCode=7u;
+   barrier();if(errorCode!=0u)break;
+   for(uint word=lane;word<16000u;word+=256u)MEM(dest+word*4u)=MEM(src+word*4u);
+   memoryBarrierBuffer();barrier();continue;
+  }
   if(op==3u){
    bool valid=n==64000u&&b==320u&&c==200u&&(dest&3u)==0u&&
     dest<=LIMIT-64000u&&src<=LIMIT-64000u&&map<=LIMIT-64000u&&a<=LIMIT-640u&&
@@ -117,6 +208,10 @@ const uint MAX_ACTORS=256u,ACTOR_BYTES=48u,MAX_OVERLAP=64u;
 const uint ASSETS=0x1800000u,ASSET_LIMIT=0x1f00000u;
 const uint WORLD_SCALE=1u,WORLD_WIDTH=320u,WORLD_HEIGHT=200u,WORLD_PIXELS=64000u,WORLD_COLORS=0x1700000u;
 const float WORLD_SAMPLE=0.5;
+const float PROJECTION_X=120.0,PROJECTION_Y=160.0;
+const float UI_LEFT=40.0,UI_SCALE_X=0.75;
+float uiX(uint x){return (float(x)+0.5-UI_LEFT)/UI_SCALE_X;}
+
 const uint INTERVAL_COUNTS=0x13f0800u,INTERVALS=0x1540000u,INTERVAL_BYTES=16u;
 // Structure-of-arrays: adjacent columns read adjacent words in a GPU warp.
 #define HIT(x,h,w) MEM(HITS+(((h)*8u+(w))*320u+(x))*4u)
@@ -198,7 +293,7 @@ void addInterval(uint x,inout uint count,float nearDepth,float farDepth,uint sec
  SPAN(x,count,2u)=sector;SPAN(x,count,3u)=0u;count++;
 }
 void prepareWalls(uint x){
- vec2 ray=forward+vec2(forward.y,-forward.x)*((float(x)+WORLD_SAMPLE-160.0)/160.0);
+ vec2 ray=forward+vec2(forward.y,-forward.x)*((float(x)+WORLD_SAMPLE-160.0)/PROJECTION_X);
  uint count=0u,intervalCount=0u,current=cameraSector,previousLine=0u;
  float intervalStart=0.0;bool terminal=false;
  for(uint step=0u;step<MAX_HITS;step++){
@@ -289,7 +384,8 @@ void prepareActors(){
     if(entry!=0u){
      uint meta=entry&0x7fffffffu,w=MEM(meta),h=MEM(meta+4u);
      float scale=160.0/depth,side=dot(offset,vec2(forward.y,-forward.x));
-     float left=160.0+side*scale-float(int(MEM(meta+8u)))*scale,right=left+float(w)*scale;
+     float horizontal=PROJECTION_X/depth;
+     float left=160.0+side*horizontal-float(int(MEM(meta+8u)))*horizontal,right=left+float(w)*horizontal;
      float top=viewCenter-(fixedAt(node+20u)+float(int(MEM(meta+12u)))-eyeZ)*scale,bottom=top+float(h)*scale;
      if(right>0.0&&left<320.0&&bottom>0.0&&top<viewHeight){
       if(actorCount>=MAX_ACTORS){renderError=32u;return;}
@@ -357,7 +453,7 @@ void prepareWeapon(){
 void shadeWeapon(uint x,uint y,inout uint color){
  for(uint i=0u;i<2u;i++){
   uint entry=weaponEntry[i];if(entry==0u)continue;
-  vec2 at=vec2(float(x)+0.5,float(y)+0.5)-weaponOrigin[i];
+  vec2 at=vec2(uiX(x),float(y)+0.5)-weaponOrigin[i];
   if(any(lessThan(at,vec2(0)))||any(greaterThanEqual(at,weaponSize[i])))continue;
   uint meta=entry&0x7fffffffu;int tx=int(floor(at.x)),ty=int(floor(at.y));
   if((entry&0x80000000u)!=0u)tx=int(MEM(meta))-1-tx;
@@ -425,28 +521,71 @@ void shadeHud(uint x,uint y,inout uint color){
   else hudNumber(x,y,MEM(player+172u+index*4u),314,top,true,color);
  }
 }
+
+// Sector selectors live after the diagnostic ring. WORLD_COLORS temporarily
+// holds the selected depth until that same pixel overwrites its final color.
+const uint PLANE_SECTORS=0x17a0000u;
+void preparePlanes(uint x){
+ for(uint y=0u;y<WORLD_HEIGHT;y++)MEM(PLANE_SECTORS+(y*WORLD_WIDTH+x)*4u)=0u;
+ uint intervals=MEM(INTERVAL_COUNTS+x*4u);
+ for(uint i=0u;i<intervals;i++){
+  uint sector=SPAN(x,i,2u);
+  float nearDepth=uintBitsToFloat(SPAN(x,i,0u)),farDepth=uintBitsToFloat(SPAN(x,i,1u));
+  for(uint component=0u;component<2u;component++){
+   bool floorSide=component==1u;
+   float z=fixedAt(sector+(floorSide?0u:4u)),k=(eyeZ-z)*160.0;
+   if((floorSide&&k<=0.0)||(!floorSide&&k>=0.0))continue;
+   uint flatId=halfAt(sector+(floorSide?8u:10u));
+   // Unmasked sky sampling is always opaque, including fallback texels.
+   if(floorSide||flatId!=skyFlat){
+    if(flatId>=flatCount)continue;
+    uint data=MEM(flatTable+flatId*4u);if(!assetRange(data,4096u))continue;
+   }
+   int first=floorSide?int(viewCenter):0;
+   int last=floorSide?int(viewHeight)-1:int(viewCenter)-1;
+   if(last<first)continue;
+   int low=first,high=last;
+   // Bounds only propose rows. Expanded projection bounds are clamped before
+   // integer conversion; the original depth predicate below decides validity.
+   if(nearDepth>0.0&&farDepth>0.0){
+    float q0=viewCenter+k/nearDepth,q1=viewCenter+k/farDepth;
+    low=int(clamp(floor(min(q0,q1))-2.0,float(first),float(last)));
+    high=int(clamp(ceil(max(q0,q1))+2.0,float(first),float(last)));
+   }
+   for(int row=low;row<=high;row++){
+    uint p=uint(row)*WORLD_WIDTH+x;
+    if(MEM(PLANE_SECTORS+p*4u)!=0u)continue;
+    float sampleY=float(row)+WORLD_SAMPLE;
+    if((sampleY>viewCenter)!=floorSide)continue;
+    float depth=(eyeZ-z)*160.0/(sampleY-viewCenter);
+    if(depth<=0.0||depth>=3.402823e38||depth<nearDepth||depth>farDepth)continue;
+    MEM(PLANE_SECTORS+p*4u)=sector;MEM(WORLD_COLORS+p*4u)=floatBitsToUint(depth);
+   }
+  }
+ }
+}
+
 uint shadeWorld(uint x,uint y){
  if(float(y)>=viewHeight)return 0u;
  uint color=y<100u?8u:64u;
  float nearest=3.402823e38,sampleY=float(y)+WORLD_SAMPLE;
- vec2 ray=forward+vec2(forward.y,-forward.x)*((float(x)+WORLD_SAMPLE-160.0)/160.0);
- uint intervals=MEM(INTERVAL_COUNTS+x*4u);
- for(uint i=0u;i<intervals;i++){
-  uint sector=SPAN(x,i,2u);
+ vec2 ray=forward+vec2(forward.y,-forward.x)*((float(x)+WORLD_SAMPLE-160.0)/PROJECTION_X);
+ uint sector=MEM(PLANE_SECTORS+(y*WORLD_WIDTH+x)*4u);
+ if(sector!=0u){
   bool floorSide=sampleY>viewCenter;
-  float z=fixedAt(sector+(floorSide?0u:4u));
-  float depth=(eyeZ-z)*160.0/(sampleY-viewCenter);
-  if(depth<=0.0||depth>=nearest||depth<uintBitsToFloat(SPAN(x,i,0u))||depth>uintBitsToFloat(SPAN(x,i,1u)))continue;
+  float depth=uintBitsToFloat(MEM(WORLD_COLORS+(y*WORLD_WIDTH+x)*4u));
   uint flatId=halfAt(sector+(floorSide?8u:10u));
   if(!floorSide&&flatId==skyFlat){
    float angle=atan(ray.y,ray.x);uint texel=wallTexel(skyTexture,angle*(1024.0/6.28318530718),sampleY+100.0-viewCenter,false);
-   if(texel!=256u){color=texel;nearest=depth;break;}
+   if(texel!=256u){color=texel;nearest=depth;}
   }else if(flatId<flatCount){
-   uint data=MEM(flatTable+flatId*4u);if(!assetRange(data,4096u))continue;
-   vec2 position=camera+ray*depth;
-   // Resolve float roundoff consistently at exact texel boundaries.
-   uint tx=uint(int(floor(position.x+0.0001))&63),ty=uint(int(floor(-position.y+0.0001))&63);
-   color=lightPixel(byteAt(data+ty*64u+tx),halfAt(sector+12u),depth,false);nearest=depth;break;
+   uint data=MEM(flatTable+flatId*4u);
+   if(assetRange(data,4096u)){
+    vec2 position=camera+ray*depth;
+    // Resolve float roundoff consistently at exact texel boundaries.
+    uint tx=uint(int(floor(position.x+0.0001))&63),ty=uint(int(floor(-position.y+0.0001))&63);
+    color=lightPixel(byteAt(data+ty*64u+tx),halfAt(sector+12u),depth,false);nearest=depth;
+   }
   }
  }
  uint count=MEM(COUNTS+x*4u);
@@ -487,6 +626,8 @@ void sectorLitePass(){
  memoryBarrierBuffer();barrier();
  if(renderError==0u){for(uint x=lane*WORLD_SCALE;x<320u;x+=gl_WorkGroupSize.x*WORLD_SCALE){prepareWalls(x);actorsForColumn(x);}}
  memoryBarrierBuffer();barrier();
+ if(renderError==0u){for(uint x=lane;x<WORLD_WIDTH;x+=gl_WorkGroupSize.x)preparePlanes(x);}
+ memoryBarrierBuffer();barrier();
  if(renderError==0u){
   for(uint p=lane;p<WORLD_PIXELS;p+=gl_WorkGroupSize.x){
    uint x=(p%WORLD_WIDTH)*WORLD_SCALE,y=(p/WORLD_WIDTH)*WORLD_SCALE;
@@ -502,8 +643,16 @@ void sectorLitePass(){
     uint pixel=word*4u+j,x=pixel%320u,y=pixel/320u;
     uint color=MEM(WORLD_COLORS+((y/WORLD_SCALE)*WORLD_WIDTH+x/WORLD_SCALE)*4u);
     shadeWeapon(x,y,color);
-    if(hudTable!=0u)shadeHud(x,y,color);
-    else if(y>=181u){shadeNumber(x,y,health,30u,color);shadeNumber(x,y,armor,140u,color);shadeNumber(x,y,ammo,292u,color);}
+    if(y>=168u){
+     if(x>=40u&&x<280u){
+      uint ux=uint(uiX(x));
+      if(hudTable!=0u)shadeHud(ux,y,color);
+      else if(y>=181u){shadeNumber(ux,y,health,30u,color);shadeNumber(ux,y,armor,140u,color);shadeNumber(ux,y,ammo,292u,color);}
+     }else if(hudTable!=0u){
+      // Neutral texture continues behind the centred status bar.
+      uint data=MEM(flatTable);color=assetRange(data,4096u)?byteAt(data+((y&63u)*64u+(x&63u))):0u;
+     }
+    }
     packed|=(color&255u)<<(j*8u);
    }
    MEM(fb+word*4u)=packed;
@@ -513,4 +662,6 @@ void sectorLitePass(){
  if(lane==0u){MEM(ACTOR_STATE+12u)=renderError;if(renderError!=0u)MEM(8u)=10u;else{MEM(SCENE)=0u;if(MEM(160u)==3u)MEM(160u)=0u;}}
 }
 
-void main(){rasterPass();memoryBarrierBuffer();barrier();sectorLitePass();memoryBarrierBuffer();barrier();publicationPass();memoryBarrierBuffer();barrier();if(gl_LocalInvocationIndex==0u)pacingAfterFrame();}
+#include "native-audio.glsl"
+
+void main(){rasterPass();memoryBarrierBuffer();barrier();sectorLitePass();memoryBarrierBuffer();barrier();publicationPass();memoryBarrierBuffer();barrier();audioMixPass();memoryBarrierBuffer();barrier();if(gl_LocalInvocationIndex==0u)pacingAfterFrame();}

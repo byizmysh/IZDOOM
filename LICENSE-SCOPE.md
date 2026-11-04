@@ -10,11 +10,13 @@ The original vendor header and its notices are not relabeled as IZMYSH work.
 MIT-licensed SDK interface files retain their existing MIT permission.
 
 The GPL does not cover the IWAD's maps, textures, sprites, sounds or music by
-virtue of covering the engine. The source archive and prebuilt IZ2S module include the original DOOM shareware v1.9 episode-one
-IWAD under its separate id Software terms and the redistribution clarification
-recorded in LICENSES/DOOM1-SHAREWARE.txt. This data is not relicensed under GPL.
-The original IWAD bytes are preserved, and retail DOOM IWADs are not included.
-Other user-supplied data requires its own redistribution rights.
+virtue of covering the engine. The original shareware v1.9 episode-one IWAD is included under its separate
+terms in LICENSES/DOOM1-SHAREWARE.txt. Retail data is not included. Other
+supplied IWADs require their own data redistribution permission.
 
 This summary identifies the licenses selected for this distribution; the
 complete license texts and preserved component notices control their terms.
+
+The separately packaged AudioOut backend retains the MIT license supplied
+in dependencies/ims-gpu-pcm-cityfast/LICENSE. Build-time Chocolate Doom and
+Nuked OPL3 components retain their GPL-2.0-or-later source notices.

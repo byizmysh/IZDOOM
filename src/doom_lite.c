@@ -1,14 +1,37 @@
 #include "doom_lite.h"
 #include "replay-input.h"
 static void raster_flush(void),raster_column(void),raster_span(void);
+static void iz_audio_start(void*,int,int);
+static void iz_audio_stop(void*);
+static void iz_audio_update(void*);
+static void iz_audio_reset(void);
+static void iz_music_change(int,int);
+static void iz_music_pause(int);
+static void iz_music_volume(int);
+static void raster_append(uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t,uint32_t);
 static void whole_render(void);
 static void raster_melt(void*,void*,void*,int*,int,int);
+static void raster_fit_frame(void*);
+static unsigned raster_ui_wide;
 #include "bulk32.h"
+#define IZDOOM_GPU_ASSET_ATLAS 1
+static const unsigned char* embedded_sprite_header(int);
+#define IZDOOM_FAST_THINKER 1
 #define DOOM_IMPLEMENTATION
 #include "../engine/PureDOOM-izdoom.h"
 #include "raster-guest.inc"
 #include "whole-guest.inc"
+#include "audio-guest.inc"
 static DoomLiteConfig cfg;
+// The port's file callbacks expose only the single embedded DOOM1.WAD.
+// Borrow eight immutable VM bytes; callers copy them into aligned storage.
+static const unsigned char* embedded_sprite_header(int lump){
+ if(lump<0||lump>=numlumps)return 0;
+ int offset=lumpinfo[lump].position,size=lumpinfo[lump].size;
+ if(offset<0||size<8||cfg.wad_bytes<8u||(size_t)offset>cfg.wad_bytes-8u)return 0;
+ return cfg.wad+(size_t)offset;
+}
+
 static uint32_t tick_ms,previous_buttons;
 static int initialized;
 static const char *last_error="not initialized";
@@ -53,17 +76,17 @@ int doom_lite_boot(const DoomLiteConfig *config){
 #endif
  blocks=cfg.heap;blocks->bytes=cfg.heap_bytes-sizeof(Block);blocks->next=0;blocks->free=1;allocated=peak=0;
  doom_set_print(print_line);doom_set_malloc(allocate,release);doom_set_file_io(file_open,file_close,file_read,file_write,file_seek,file_tell,file_eof);doom_set_gettime(clock_read);doom_set_exit(die);doom_set_getenv(environment);
- doom_set_default_int("sfx_volume",0);doom_set_default_int("music_volume",0);doom_set_default_int("screenblocks",11);doom_set_default_int("mouse_move",0);doom_set_default_int("crosshair",0);
+ doom_set_default_int("sfx_volume",15);doom_set_default_int("music_volume",8);doom_set_default_int("screenblocks",11);doom_set_default_int("mouse_move",0);doom_set_default_int("crosshair",0);
  static char *args[]={"doom-lite","-iwad","doom1.wad","-warp","1","1","-skill","1"};
  mb_used=6;
- doom_init(8,args,DOOM_FLAG_HIDE_MOUSE_OPTIONS|DOOM_FLAG_HIDE_SOUND_OPTIONS|DOOM_FLAG_HIDE_MUSIC_OPTIONS);
+ doom_init(8,args,DOOM_FLAG_HIDE_MOUSE_OPTIONS);
  output.width=320;output.height=200;output.number=0;output.palette=screen_palette;initialized=1;last_error=0;return 0;
 }
 const DoomLiteFrame *doom_lite_step_timed(uint32_t buttons,uint32_t logicalTick){
  if(!initialized)return 0;if(*(volatile uint32_t*)0x1d8==0x52504c31u)buttons=replayMovie(output.number);
  static const doom_key_t keys[]={DOOM_KEY_UP_ARROW,DOOM_KEY_DOWN_ARROW,DOOM_KEY_LEFT_ARROW,DOOM_KEY_RIGHT_ARROW,DOOM_KEY_CTRL,DOOM_KEY_SPACE,DOOM_KEY_ENTER,DOOM_KEY_ESCAPE,DOOM_KEY_ALT};
  for(unsigned i=0;i<sizeof(keys)/sizeof(keys[0]);i++){uint32_t bit=1u<<i;if((buttons&bit)!=(previous_buttons&bit)){if(buttons&bit)doom_key_down(keys[i]);else doom_key_up(keys[i]);}}
- previous_buttons=buttons;tick_ms=(logicalTick/35u)*1000u+((logicalTick%35u)*1000u)/35u;doom_force_update();output.indexed=crosshair?doom_get_framebuffer(1):screens[0];output.number++;
+ previous_buttons=buttons;tick_ms=(logicalTick/35u)*1000u+((logicalTick%35u)*1000u)/35u;doom_force_update();raster_flush();output.indexed=crosshair?doom_get_framebuffer(1):screens[0];output.number++;
  {volatile uint32_t*d=(volatile uint32_t*)0x600;player_t*p=&players[consoleplayer];mobj_t*m=p->mo;
  d[0]=output.number;d[1]=gametic;d[2]=m?m->x:0;d[3]=m?m->y:0;d[4]=m?m->z:0;d[5]=m?m->angle:0;
  d[6]=viewx;d[7]=viewy;d[8]=viewz;

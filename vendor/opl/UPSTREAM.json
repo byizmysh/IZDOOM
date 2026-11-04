@@ -1,0 +1,13 @@
+{
+  "source": "https://github.com/chocolate-doom/chocolate-doom",
+  "role": "Build-time OPL music-bank renderer only; never executed on console",
+  "license": "GPL-2.0-or-later",
+  "files": {
+    "opl3.c": "879237b086d3c6533816f167f81017e3f785f366ef45cb93186475c127d534a7",
+    "dmx-voices.inc": "fa25b9ccab5664b7e9bfb46e5568c52176e53394947cd65650e0a3de13342b81",
+    "opl.h": "82133cff253a2fcce4feee87e0820bf962e7fced247d9920a2cda74196d68315",
+    "midifile.h": "6df63dc0eb22cdb4082caf342ab68bc24d1c8b3e21de22396d8cc806a6d7d13b",
+    "opl3.h": "de85ea1afe034d5461e9bb7518e569c5cbc5da59133f49242916dc68d70f4e11"
+  },
+  "commit": "410d96855b5df5410ff591a90efeafa889119224"
+}

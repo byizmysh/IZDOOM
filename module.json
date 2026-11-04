@@ -2,10 +2,10 @@
   "format": "izlauncher.module",
   "formatVersion": 1,
   "apiVersion": 1,
-  "id": "izdoom",
+  "id": "izdoom-prime18",
   "name": "IZDOOM",
-  "version": "0.17.1",
-  "moduleVersion": "0.17.1",
+  "version": "0.18.2-experimental",
+  "moduleVersion": "0.18.2-experimental",
   "author": "IZMYSH contributors; DOOM by id Software; PureDOOM by its contributors",
   "platforms": [
     "linux-x64",
@@ -32,9 +32,28 @@
     ],
     "abi": 1
   },
-  "package": "izdoom.izm",
+  "package": "izdoom-prime18.izm",
   "capabilities": {},
-  "dependencies": [],
+  "dependencies": [
+    {
+      "kind": "module",
+      "id": "ims-gpu-pcm-cityfast",
+      "version": ">=0.1.1"
+    }
+  ],
   "settingsSchema": [],
-  "license": "GPL-2.0-only"
+  "license": "GPL-2.0-only",
+  "server": {
+    "runtime": "node",
+    "entry": "server/entry.cjs",
+    "implementations": {
+      "player": "modules/izdoom-prime18/server/player.cjs"
+    },
+    "assets": [
+      "server/audio-spec.json",
+      "server/entry.cjs",
+      "server/finite-owner.cjs",
+      "server/player.cjs"
+    ]
+  }
 }

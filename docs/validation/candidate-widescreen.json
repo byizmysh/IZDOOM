@@ -1,0 +1,137 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "case": "prepared-first-scene",
+      "passed": true,
+      "actorsChecked": 21,
+      "HUDMatchesClassicAspect": true,
+      "fault": 0
+    },
+    {
+      "case": "classic-ui-fit",
+      "passed": true,
+      "pixelsChecked": 64000
+    },
+    {
+      "case": "wide-menu-overlay",
+      "passed": true,
+      "actualGuestQueues": 1
+    }
+  ],
+  "expandedHorizontalFovDegrees": 106.26020470831196,
+  "baselineHorizontalFovDegrees": 90,
+  "gamePixelsPerPass": 64000,
+  "newPixelCountUnchanged": true,
+  "preservesClassicPixelAspect": true,
+  "actors": [
+    {
+      "depth": 464.1943359375,
+      "physicalAspect": 0.3993054274623611,
+      "expectedClassicAspect": 0.3993055555555556
+    },
+    {
+      "depth": 576.229248046875,
+      "physicalAspect": 0.8888887871231308,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 640.1123046875,
+      "physicalAspect": 0.8888884366975016,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 704.019775390625,
+      "physicalAspect": 0.8888908782379141,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 351.89697265625,
+      "physicalAspect": 0.5989580238109388,
+      "expectedClassicAspect": 0.5989583333333334
+    },
+    {
+      "depth": 703.95263671875,
+      "physicalAspect": 0.598957905367644,
+      "expectedClassicAspect": 0.5989583333333334
+    },
+    {
+      "depth": 288.06884765625,
+      "physicalAspect": 0.598958109762484,
+      "expectedClassicAspect": 0.5989583333333334
+    },
+    {
+      "depth": 1183.51806640625,
+      "physicalAspect": 0.5555572973620109,
+      "expectedClassicAspect": 0.5555555555555556
+    },
+    {
+      "depth": 1295.53466796875,
+      "physicalAspect": 0.8888962104811338,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 1071.5380859375,
+      "physicalAspect": 0.8888858610391049,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 1071.513671875,
+      "physicalAspect": 0.8888949444440659,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 1295.51025390625,
+      "physicalAspect": 0.8888962103303708,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 1471.727294921875,
+      "physicalAspect": 0.8888930475501325,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 1359.527587890625,
+      "physicalAspect": 0.888892730506671,
+      "expectedClassicAspect": 0.888888888888889
+    },
+    {
+      "depth": 352.0068359375,
+      "physicalAspect": 2.159091968750058,
+      "expectedClassicAspect": 2.159090909090909
+    },
+    {
+      "depth": 671.9775390625,
+      "physicalAspect": 3.035717873228544,
+      "expectedClassicAspect": 3.0357142857142856
+    },
+    {
+      "depth": 1119.81201171875,
+      "physicalAspect": 3.0357182208525515,
+      "expectedClassicAspect": 3.0357142857142856
+    },
+    {
+      "depth": 1135.531005859375,
+      "physicalAspect": 3.035713748549117,
+      "expectedClassicAspect": 3.0357142857142856
+    },
+    {
+      "depth": 927.5830078125,
+      "physicalAspect": 4.583328418826101,
+      "expectedClassicAspect": 4.583333333333334
+    },
+    {
+      "depth": 1471.69677734375,
+      "physicalAspect": 4.583330409336205,
+      "expectedClassicAspect": 4.583333333333334
+    },
+    {
+      "depth": 1279.47998046875,
+      "physicalAspect": 4.583330791241375,
+      "expectedClassicAspect": 4.583333333333334
+    }
+  ],
+  "consoleExecuted": false,
+  "GPU": "desktop Vulkan SwiftShader",
+  "afterSHA256": "d551a888a4137327e4830c6e1e1d549de3900950e5353765fbf64e4057a79158"
+}

@@ -9,8 +9,18 @@ layout(local_size_x=1) in;
 #include "../src/presentation-count.h"
 #include "../src/diagnostic-ring.h"
 void main(){
+ if(c.audio[42]!=0u)return;
  presentationCountBegin();
- uint b=hbButtons();if((hbPressed()&HB_MINUS)!=0u)hbExit();
+ uint b=hbButtons();
+ // Match the retained launcher's global double-Minus gesture. A single tap
+ // must not return early and deliver the second tap to the menu's Remove UI.
+ if((hbPressed()&HB_MINUS)!=0u){
+  const uint exitClock=(0x700d70u-1024u)/4u;
+  uint lo=c.atlas[exitClock],hi=c.atlas[exitClock+1u],previous=MEM(0x1e4u);
+  uint delta=lo-previous,upper=hi-MEM(0x1e8u)-uint(lo<previous);
+  if(c.atlas[exitClock+2u]==31250000u&&MEM(0x1ecu)!=0u&&upper==0u&&delta<=9375000u)hbExit();
+  MEM(0x1e4u)=lo;MEM(0x1e8u)=hi;MEM(0x1ecu)=1u;
+ }
  uint inputBits=0u;
  if((b&HB_UP)!=0u||hbStick(false).y>.3)inputBits|=1u;
  if((b&HB_DOWN)!=0u||hbStick(false).y<-.3)inputBits|=2u;

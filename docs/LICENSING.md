@@ -68,3 +68,9 @@ DOOM logo image, game screenshot or commercial art is copied into the icon.
 
 This is an evidence-based release review, not a claim that the original game
 assets or trademarks have become freely licensed.
+
+## Audio additions in 0.18.2
+
+The build-time OPL renderer includes the original GPL-2.0-or-later notices
+from Chocolate Doom and Nuked OPL3. The separately packaged AudioOut backend
+retains its MIT license in dependencies/ims-gpu-pcm-cityfast/LICENSE.

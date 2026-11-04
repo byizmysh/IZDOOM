@@ -16,7 +16,8 @@
 - **IZ2W SDK interface headers**: copyright 2026 IZMYSH contributors; MIT
   permission and disclaimer are retained in `LICENSES/IZ2W-SDK-MIT.txt`.
 - **Game data**: IWAD resources are owned/licensed separately by their owners.
-  The source archive and prebuilt module preserve the original DOOM shareware v1.9 IWAD, with its separate license and redistribution clarification in `LICENSES/DOOM1-SHAREWARE.txt`. New icon artwork is
+  Only the original DOOM shareware v1.9 episode-one IWAD is included, under
+  its separate license in LICENSES/DOOM1-SHAREWARE.txt. No retail IWAD is included. New icon artwork is
   original vector work and does not contain official DOOM artwork.
 
 The historical DOOM Source Code License notice still appears in the upstream
@@ -24,6 +25,17 @@ header. It is preserved verbatim, alongside the GPL license file carried by
 the pinned PureDOOM repository and the official id Software GPL release.
 No proprietary game-data permission is inferred from either source license.
 
-The IZ2W launcher is a separately installed platform dependency. This
-module has no BlitBun dependency or host audio service. This source distribution
-does not include a launcher, bootstrap or console firmware/SDK binary.
+IZ2S Platform is a separately installed platform dependency. Its existing
+AudioOut component performs initial setup and final close; the live PCM producer
+and source data reside on the console. See README.md for the current finite
+output-queue limitation. This source distribution does not include a launcher,
+bootstrap or console firmware/SDK binary.
+
+The offline OPL bank builder uses Chocolate Doom's DMX voice/register mapping
+(id Software and Simon Howard) and Nuked OPL3 (Alexey Khokholov), both under
+GPL-2.0-or-later. Their original notices remain in vendor/opl. The source snapshot
+comes from Chocolate Doom commit 410d96855b5df5410ff591a90efeafa889119224.
+The OPL renderer is a build tool; it is not a runtime PC sound service.
+
+The pinned AudioOut backend is bundled with its complete MIT-licensed source
+in dependencies/ims-gpu-pcm-cityfast/. It contains no demo music or game data.

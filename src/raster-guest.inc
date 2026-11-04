@@ -11,7 +11,7 @@ static void raster_flush(void){
 static void raster_append(uint32_t op,uint32_t dest,uint32_t source,uint32_t cmap,uint32_t count,uint32_t a,uint32_t b,uint32_t c,uint32_t d){
  if(raster_state[0]>=RASTER_CAPACITY)raster_flush();
  volatile uint32_t*q=raster_queue+raster_state[0]*RASTER_WORDS;
- q[0]=op;q[1]=dest;q[2]=source;q[3]=cmap;q[4]=count;q[5]=a;q[6]=b;q[7]=c;q[8]=d;q[9]=0;
+ q[0]=op;q[1]=dest;q[2]=source;q[3]=cmap;q[4]=count;q[5]=a;q[6]=b;q[7]=c;q[8]=d;q[9]=(op==5u)?raster_ui_wide:0u;
  raster_state[0]++;
 }
 static void raster_column(void){
@@ -29,5 +29,12 @@ static void raster_melt(void*dst,void*start,void*end,int*positions,int width,int
  raster_append(3,(uint32_t)(uintptr_t)dst,(uint32_t)(uintptr_t)start,
   (uint32_t)(uintptr_t)end,(uint32_t)(width*height),
   (uint32_t)(uintptr_t)positions,(uint32_t)width,(uint32_t)height,0);
+ raster_flush();
+}
+
+/* Fit the original 4:3 UI canvas into the 16:9 framebuffer on the GPU.
+ * Dedicated VM scratch is disjoint from game, assets, audio and display. */
+static void raster_fit_frame(void*frame){
+ raster_append(8,(uint32_t)(uintptr_t)frame,0x1f40000u,0,64000u,0,0,0,0);
  raster_flush();
 }

@@ -1,0 +1,4 @@
+# A unified patch preserves whitespace from upstream source as patch data.
+patches/*.patch -whitespace
+# Preserve the pinned upstream OPL files byte for byte.
+vendor/opl/* -whitespace

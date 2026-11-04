@@ -1,44 +1,38 @@
 {
-  "version": "0.17.1",
-  "externalRuntimeLibraries": [],
-  "unresolvedSymbols": [],
-  "dynamicLoader": false,
-  "moduleDependencies": [],
-  "hostRuntime": false,
-  "hostServerFiles": [],
-  "pythonBuildImports": [
-    "argparse",
-    "assets",
-    "hashlib",
-    "json",
-    "pathlib",
-    "re",
-    "shutil",
-    "struct",
-    "subprocess",
-    "sys",
-    "zipfile",
-    "zlib"
+  "version": "0.18.2-experimental",
+  "requiredRuntimePlatform": "IZ2S Platform 0.21.0, GPU ABI 1",
+  "moduleDependencies": [
+    {
+      "id": "ims-gpu-pcm-cityfast",
+      "version": ">=0.1.1",
+      "bundled": true
+    }
   ],
-  "allQuotedIncludesBundled": true,
-  "quotedIncludeCount": 16,
+  "hostRuntime": "module:izdoom-prime18/player",
+  "soundEffects": true,
+  "music": true,
+  "outputSampleRate": 48000,
+  "outputChannels": 2,
+  "soundVoices": 8,
+  "musicEntries": 13,
+  "audioQueueSeconds": 699.0506666666666,
+  "initialSetupUsesHost": true,
+  "postStartHostAudioCalls": false,
+  "postStartPcmTransfers": false,
+  "continuousAudioOutEstablished": false,
+  "physicalVerificationPending": true,
+  "buildTools": [
+    "Python 3",
+    "C compiler",
+    "Clang RV32/LLD",
+    "llvm-objcopy",
+    "glslangValidator",
+    "spirv-val"
+  ],
   "thirdPartySourceBundled": [
-    "DOOM/PureDOOM (GPL v2)",
-    "IZ2W SDK interface headers (MIT)"
-  ],
-  "requiredRuntimePlatform": "IZ2W / IZ2S Platform GPU ABI",
-  "soundEffects": false,
-  "music": false,
-  "manualReplayFlag": 0,
-  "localBoot": {
-    "frames": 140,
-    "fault": 0,
-    "scenes": 98,
-    "sceneCaptured": 1,
-    "logicalTicks": 140,
-    "dropped": 0,
-    "dispatches": 516,
-    "guestInstructions": 12991023
-  },
-  "newConsoleTest": "Not run: console disconnected when panel entry was registered."
+    "DOOM/PureDOOM",
+    "Chocolate Doom/Nuked OPL3",
+    "IZ2S SDK headers",
+    "AudioOut backend"
+  ]
 }

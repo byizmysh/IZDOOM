@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "cases": [
+    {
+      "case": "music-and-eight-effects",
+      "allPrivateMemoryAndControlsExact": true
+    },
+    {
+      "case": "paused-menu",
+      "allPrivateMemoryAndControlsExact": true
+    },
+    {
+      "case": "restart-after-reset",
+      "allPrivateMemoryAndControlsExact": true
+    }
+  ],
+  "musicBankByteIdentical": true,
+  "originalSfxMetadataByteIdentical": true,
+  "GPU": "desktop Vulkan SwiftShader",
+  "consoleExecuted": false
+}

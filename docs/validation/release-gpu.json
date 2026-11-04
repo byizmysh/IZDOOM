@@ -1,0 +1,26 @@
+{
+  "passed": true,
+  "cases": [
+    "clear-prefill-ready",
+    "stable-ready",
+    "music-and-pistol-e1m1",
+    "music-and-pistol-e1m2",
+    "music-and-pistol-e1m3",
+    "music-and-pistol-e1m4",
+    "music-and-pistol-e1m5",
+    "music-and-pistol-e1m6",
+    "music-and-pistol-e1m7",
+    "music-and-pistol-e1m8",
+    "music-and-pistol-e1m9",
+    "music-and-pistol-inter",
+    "music-and-pistol-intro",
+    "music-and-pistol-victor",
+    "music-and-pistol-introa",
+    "first-live-continuation",
+    "classic-2d-fit"
+  ],
+  "originalMusicEntries": 13,
+  "realGpuShader": true,
+  "consoleExecuted": false,
+  "hostPcmTransfers": 0
+}

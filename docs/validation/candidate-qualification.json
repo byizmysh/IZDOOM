@@ -1,0 +1,31 @@
+{
+  "passed": true,
+  "id": "izdoom-prime18",
+  "version": "0.18.2-experimental",
+  "SHA256": "566ad4b4fd859d830dc4a06deaf36bcdd61907e26183abb845745f6efa62afd2",
+  "fingerprint": "32fe9ee18df9e860cf13fb58e0d7b9674a447b48b233dc58f1b03600cddd4987",
+  "previous0181Preserved": true,
+  "GPUPrimingCases": 17,
+  "originalMusicIdsChecked": 13,
+  "ownerFailureCases": 18,
+  "appendAndStartRefuseUnprimedReady": true,
+  "firstLiveSamplesContinueWithoutGapOrRepeat": true,
+  "steadyStatePCMExactTo0180": true,
+  "widescreenGPUChecksPassed": true,
+  "gameGuestAndPreparedImageByteIdenticalTo0181": true,
+  "queueSeconds": 699.0506666666666,
+  "postStartHostAudioCalls": 0,
+  "hostPcmCopies": 0,
+  "consoleExecuted": false,
+  "limits": [
+    "Physical acoustic latency and DSP prefetch behavior require checking this exact console build.",
+    "Mutable queued PCM is still the experimental finite route; priming does not establish indefinite autonomous AudioOut."
+  ],
+  "evidence": {
+    "priming.json": "354eb132406f1d5513b8c4b062b7a56bdbec7faa51eb75e3ab5662297ae40999",
+    "owner-qualification.json": "fa092ffa5988753ad3d8984e15b4a831ca2e72c4b3160b41f735f7cb7d2b5087",
+    "audio-unchanged.json": "02e3f7e66239a47a152b9b8cc27b2675612fc187655d8acbcbebabc515a23b51",
+    "widescreen.json": "66ea381b155ae450db2c3ad34e6527dd00561a3d5ac19144a7a3c4681469d81a",
+    "buffer-investigation.json": "d62252552f1a9186908ad3f46f0e6db8bd5a8142354e5be97774dbb97223970f"
+  }
+}

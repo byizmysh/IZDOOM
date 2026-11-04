@@ -1,0 +1,30 @@
+{
+  "format": "izlauncher.module",
+  "formatVersion": 1,
+  "apiVersion": 1,
+  "id": "ims-gpu-pcm-cityfast",
+  "name": "IZDOOM AudioOut Provider",
+  "version": "0.1.1",
+  "author": "IMS1 contributors",
+  "platforms": [
+    "linux-x64",
+    "linux-arm64"
+  ],
+  "requires": {
+    "platformApi": 1
+  },
+  "dependencies": [],
+  "settingsSchema": [],
+  "license": "MIT",
+  "server": {
+    "runtime": "node",
+    "entry": "server/entry.cjs",
+    "implementations": {
+      "backend": "modules/ims-gpu-pcm-cityfast/server/borrowed-player.cjs"
+    },
+    "assets": [
+      "server/entry.cjs",
+      "server/borrowed-player.cjs"
+    ]
+  }
+}

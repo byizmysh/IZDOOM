@@ -1,10 +1,10 @@
 {
   "format": "hblauncher.gpu-app",
   "abi": 1,
-  "id": "izdoom",
+  "id": "izdoom-prime18",
   "name": "IZDOOM",
-  "version": "0.17.1",
-  "description": "GPU DOOM for NS2: full textures, original sprites/HUD, smooth level transitions and 80% stick sensitivity",
+  "version": "0.18.2-experimental",
+  "description": "GPU DOOM; 16:9, prepared startup, original music prefilled before AudioOut start",
   "icon": "icon.png",
   "initialState": "state.bin",
   "data": "data.bin",
@@ -15,12 +15,14 @@
   },
   "memory": {
     "initial": "memory.bin.deflate",
-    "bytes": 33554432,
-    "encoding": "deflate"
+    "bytes": 71303168,
+    "encoding": "deflate",
+    "profile": "resident-audio-128"
   },
   "computeSequence": {
     "begin": "begin.comp.spv",
     "after": "after.comp.spv",
     "repeat": 2
-  }
+  },
+  "hostRuntime": "module:izdoom-prime18/player"
 }

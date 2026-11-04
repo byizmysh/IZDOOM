@@ -4,7 +4,8 @@ layout(location=0) out vec4 color;
 layout(set=0,binding=1,std430) readonly buffer VmMemory { uint words[]; } vm;
 uint byteAt(uint a){return (vm.words[a/4u]>>((a&3u)*8u))&255u;}
 void main(){
- vec2 p=(gl_FragCoord.xy-vec2(240,0))/vec2(1440,1080);
+ // The world projection and 2D canvas already account for 16:9.
+ vec2 p=gl_FragCoord.xy/vec2(1920,1080);
  if(p.x<0||p.x>=1||p.y<0||p.y>=1){color=vec4(0,0,0,1);return;}
  uint frame=vm.words[188u/4u],fault=vm.words[8u/4u];
  if(frame==0u){
