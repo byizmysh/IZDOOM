@@ -1,48 +1,21 @@
-# IZDOOM 0.18.2 - Build from source
+# Build IZDOOM from source
 
-The source archives include all engine, shader, port, OPL rendering, AudioOut provider, installer and packaging sources. The original shareware episode-one IWAD is included at `game-data/DOOM1.WAD` under its separate license. No retail game data is included.
-
-## Requirements
-
-On Linux, install Python 3, a host C compiler, Clang with RV32 support, LLD, `llvm-objcopy`, `glslangValidator` and `spirv-val`. The build does not download dependencies or contact a console. Node.js is needed for the installer tests; Vulkan headers and a Vulkan implementation are needed only for optional desktop GPU tests.
-
-## Build the game and complete release
-
-In the extracted `IZDOOM` source directory:
+The build uses Linux, Python 3.11 or newer, a host C compiler, GNU patch and ImageMagick 7. Install devkitA64 and the Switch tools through [ounce-devkit](https://github.com/ouncebrew/ounce-devkit). Use [libounce 20261127-1](https://github.com/ouncebrew/libounce/releases/tag/20261127), the version used by KaiHEN 20261201.1. The script uses it from `$DEVKITPRO/libounce`.
 
 ```sh
-python3 build.py --output build
-python3 tools/release.py
+python3 tools/build-native.py --devkitpro /opt/devkitpro
 ```
 
-The game is `build/izdoom-prime18.izm`. The release builder packages the unchanged AudioOut backend from `dependencies/ims-gpu-pcm-cityfast/`, produces the complete installation bundle and creates source ZIP/tar.gz archives with SHA-256 checksums in `dist/`.
+With `DEVKITPRO` set, the path argument is optional. The default destination is `build/native/`, with a standalone `izdoom.nro`, two SD ZIPs and `SHA256SUMS`. Run `sha256sum -c SHA256SUMS` from that directory to verify them. Use `--output` to choose another directory.
 
-Original MUS scores and GENMIDI instruments are rendered to OPL audio at build time, then encoded into independent IMA blocks. The console performs current-window decoding and mixing during play; no host music renderer runs during gameplay. Reusing the generated `build/music-cache/` avoids repeating offline music preparation.
+To also build `izdoom.iza`, install Node.js and point the builder at an IZ2S 0.5.0 desktop installation. This uses the platform's package encoder and checks that its importer recovers the exact NRO.
 
-## Exact-image compatibility
-
-The pinned internal module ID is `izdoom-prime18`, and its version is `0.18.2-experimental`. The release tag is `v0.18.2`. They intentionally differ because the public platform checks this exact experimental runtime identity.
-
-The qualified application fingerprint is:
-
-```text
-32fe9ee18df9e860cf13fb58e0d7b9674a447b48b233dc58f1b03600cddd4987
+```sh
+python3 tools/build-native.py --devkitpro /opt/devkitpro --iz2s-platform /path/to/IZ2S-Platform
 ```
 
-The initial decompressed image SHA-256 is:
+Set `IZ2S_PLATFORM_ROOT` to supply the platform path through the environment.
 
-```text
-a61d3ac8d05021acdcdce5f31bd60ea493c16bc002da512ea9d35ce20c8678af
-```
+The build embeds the bundled shareware IWAD and generates a compressed OPL music bank with the repository's existing build tools. It caches the encoded music under `work/music-cache/`. It patches a private copy of the pinned PureDOOM header and links libounce from the installed SDK. Game code and audio operate entirely on the console at runtime.
 
-The AudioOut backend SHA-256 is:
-
-```text
-04452e3dd09eaa792ff3602bda0746d71375b693ac2d10fe792685e013cc12c2
-```
-
-The release tool rejects a game whose application fingerprint or initial image differs. A different compiler or shader toolchain can change the bytes and therefore requires separate platform qualification; do not replace the pinned image silently. The local release was rebuilt with Clang 22.1.8 and retained byte-identical Switch assets.
-
-`build.py --wad /path/to/DOOM1.WAD` accepts an explicit local IWAD for development. Other data has its own redistribution terms and is not covered by this release's exact-image qualification.
-
-See [docs/VALIDATION.md](docs/VALIDATION.md) for checks and [INSTALL-IZ2S.md](INSTALL-IZ2S.md) for installation.
+The older RV32/`.izm` build and its instructions are available at [v0.18.2](https://github.com/byizmysh/IZDOOM/tree/v0.18.2).

@@ -1,0 +1,291 @@
+--- PureDOOM.h
++++ PureDOOM.h
+@@ -1482,8 +1482,8 @@
+ // plus a checksum for internal state consistency.
+ typedef struct
+ {
+-    char forwardmove;   // *2048 for move
+-    char sidemove;      // *2048 for move
++    signed char forwardmove;  // *2048 for move
++    signed char sidemove;     // *2048 for move
+     short angleturn;    // <<16 for angle delta
+     short consistancy;  // checks for net game
+     byte chatchar;
+@@ -7089,7 +7089,7 @@
+ }
+ int doom_eof_impl(void* handle)
+ {
+-    return feof(handle);
++    return feof((FILE*)handle);
+ }
+ #else
+ void* doom_open_impl(const char* filename, const char* mode)
+@@ -9624,7 +9624,7 @@
+     doom_concat(doom2wad, "/doom2.wad");
+ 
+     // Retail.
+-    doomuwad = doom_malloc(doom_strlen(doomwaddir) + 1 + 8 + 1);
++    doomuwad = doom_malloc(doom_strlen(doomwaddir) + sizeof("/doomu.wad"));
+     //doom_sprintf(doomuwad, "%s/doomu.wad", doomwaddir);
+     doom_strcpy(doomuwad, doomwaddir);
+     doom_concat(doomuwad, "/doomu.wad");
+@@ -10725,6 +10725,8 @@
+     int realstart;
+     int gameticdiv;
+ 
++    if (singletics) return; // The local loop builds its own ticcmd.
++
+     // check time
+     nowtime = I_GetTime() / ticdup;
+     newtics = nowtime - gametime;
+@@ -10761,9 +10763,6 @@
+     }
+ 
+ 
+-    if (singletics)
+-        return;         // singletic update is syncronous
+-
+     // send the packet to the other nodes
+     for (i = 0; i < doomcom->numnodes; i++)
+         if (nodeingame[i])
+@@ -12437,6 +12436,8 @@
+ 
+     mousex = mousey = 0;
+ 
++    apply_analog_movement(speed, &forward, &side);
++
+     if (forward > MAXPLMOVE)
+         forward = MAXPLMOVE;
+     else if (forward < -MAXPLMOVE)
+@@ -13290,7 +13291,7 @@
+     }
+     description = savedescription;
+ 
+-    save_p = savebuffer = screens[1] + 0x4000;
++    save_p = savebuffer = doom_malloc(SAVEGAMESIZE);
+ 
+     doom_memcpy(save_p, description, SAVESTRINGSIZE);
+     save_p += SAVESTRINGSIZE;
+@@ -13320,11 +13321,12 @@
+     length = (int)(save_p - savebuffer);
+     if (length > SAVEGAMESIZE)
+         I_Error("Error: Savegame buffer overrun");
+-    M_WriteFile(name, savebuffer, length);
++    doom_boolean written = M_WriteFile(name, savebuffer, length);
++    doom_free(savebuffer);
+     gameaction = ga_nothing;
+     savedescription[0] = 0;
+ 
+-    players[consoleplayer].message = GGSAVED;
++    players[consoleplayer].message = written ? GGSAVED : "Could not save game";
+ 
+     // draw the pattern into the back screen
+     R_FillBackScreen();
+@@ -15316,6 +15318,24 @@
+ //  (eight, usually) of internal channels.
+ // Returns a handle.
+ //
++static void SetChannelParams(int slot, int volume, int separation)
++{
++    int left = separation + 1;
++    int right = left - 257;
++    // The game volume is 0..15 and the mixer tables are indexed by 0..127.
++    volume = (volume < 0 ? 0 : volume > 15 ? 15 : volume) * 127 / 15;
++    channelleftvol_lookup[slot] = &vol_lookup[(volume - ((volume * left * left) >> 16)) * 256];
++    channelrightvol_lookup[slot] = &vol_lookup[(volume - ((volume * right * right) >> 16)) * 256];
++}
++
++static int FindSoundChannel(int handle)
++{
++    for (int i = 0; i < NUM_CHANNELS; ++i)
++        if (channels[i] && channelhandles[i] == handle)
++            return i;
++    return -1;
++}
++
+ int addsfx(int sfxid, int volume, int step, int seperation)
+ {
+     static unsigned short handlenums = 0;
+@@ -15327,9 +15347,6 @@
+     int oldestnum = 0;
+     int slot;
+ 
+-    int rightvol;
+-    int leftvol;
+-
+     // Chainsaw troubles.
+     // Play these sound effects only one at a time.
+     if (sfxid == sfx_sawup
+@@ -15397,30 +15414,7 @@
+     // Should be gametic, I presume.
+     channelstart[slot] = gametic;
+ 
+-    // Separation, that is, orientation/stereo.
+-    //  range is: 1 - 256
+-    seperation += 1;
+-
+-    // Per left/right channel.
+-    //  x^2 seperation,
+-    //  adjust volume properly.
+-    leftvol =
+-        volume - ((volume * seperation * seperation) >> 16); ///(256*256);
+-    seperation = seperation - 257;
+-    rightvol =
+-        volume - ((volume * seperation * seperation) >> 16);
+-
+-    // Sanity check, clamp volume.
+-    if (rightvol < 0 || rightvol > 127)
+-        I_Error("Error: rightvol out of bounds");
+-
+-    if (leftvol < 0 || leftvol > 127)
+-        I_Error("Error: leftvol out of bounds");
+-
+-    // Get the proper lookup table piece
+-    //  for this volume level???
+-    channelleftvol_lookup[slot] = &vol_lookup[leftvol * 256];
+-    channelrightvol_lookup[slot] = &vol_lookup[rightvol * 256];
++    SetChannelParams(slot, volume, seperation);
+ 
+     // Preserve sound SFX id,
+     //  e.g. for avoiding duplicates of chainsaw.
+@@ -15770,7 +15764,8 @@
+     //doom_sprintf(namebuf, "ds%s", sfx->name);
+     doom_strcpy(namebuf, "ds");
+     doom_concat(namebuf, sfx->name);
+-    return W_GetNumForName(namebuf);
++    int lump = W_CheckNumForName(namebuf);
++    return lump < 0 ? W_GetNumForName("dspistol") : lump;
+ }
+ 
+ 
+@@ -15796,17 +15791,14 @@
+ 
+ void I_StopSound(int handle)
+ {
+-    // You need the handle returned by StartSound.
+-    // Would be looping all channels,
+-    //  tracking down the handle,
+-    //  an setting the channel to zero.
++    int slot = FindSoundChannel(handle);
++    if (slot >= 0) channels[slot] = 0;
+ }
+ 
+ 
+ int I_SoundIsPlaying(int handle)
+ {
+-    // Ouch.
+-    return gametic < handle;
++    return FindSoundChannel(handle) >= 0;
+ }
+ 
+ 
+@@ -15946,10 +15938,8 @@
+ 
+ void I_UpdateSoundParams(int handle, int vol, int sep, int pitch)
+ {
+-    // I fail too see that this is used.
+-    // Would be using the handle to identify
+-    //  on which channel the sound might be active,
+-    //  and resetting the channel parameters.
++    int slot = FindSoundChannel(handle);
++    if (slot >= 0) SetChannelParams(slot, vol, sep);
+ }
+ 
+ 
+@@ -15998,15 +15988,14 @@
+         {
+             // Previously loaded already?
+             S_sfx[i].data = S_sfx[i].link->data;
+-            lengths[i] = lengths[(S_sfx[i].link - S_sfx) / sizeof(sfxinfo_t)];
++            lengths[i] = lengths[S_sfx[i].link - S_sfx];
+         }
+     }
+ 
+     doom_print(" pre-cached all sound data\n");
+ 
+     // Now initialize mixbuffer with zero.
+-    for (i = 0; i < MIXBUFFERSIZE; i++)
+-        mixbuffer[i] = 0;
++    doom_memset(mixbuffer, 0, sizeof(mixbuffer));
+ 
+     // Finished initialization.
+     doom_print("I_InitSound: sound module ready\n");
+@@ -22018,7 +22007,10 @@
+         }
+         count = doom_read(handle, &savegamestrings[i], SAVESTRINGSIZE);
+         doom_close(handle);
+-        DOOM_LoadMenu[i].status = 1;
++        savegamestrings[i][SAVESTRINGSIZE - 1] = 0;
++        DOOM_LoadMenu[i].status = count == SAVESTRINGSIZE;
++        if (!DOOM_LoadMenu[i].status)
++            doom_strcpy(savegamestrings[i], EMPTYSTRING);
+     }
+ }
+ 
+@@ -22145,6 +22137,13 @@
+     doom_strcpy(saveOldString, savegamestrings[choice]);
+     if (!doom_strcmp(savegamestrings[choice], EMPTYSTRING))
+         savegamestrings[choice][0] = 0;
++    if (!savegamestrings[choice][0])
++    {
++        char label[] = "E0M0";
++        label[1] += gameepisode;
++        label[3] += gamemap;
++        doom_strcpy(savegamestrings[choice], label);
++    }
+     saveCharIndex = (int)doom_strlen(savegamestrings[choice]);
+ }
+ 
+@@ -23000,6 +22999,8 @@
+     // Take care of any messages that need input
+     if (messageToPrint)
+     {
++        if (ch == KEY_ENTER) ch = 'y';
++        if (ch == KEY_BACKSPACE) ch = 'n';
+         if (messageNeedsInput == true &&
+             !(ch == ' ' || ch == 'n' || ch == 'y' || ch == KEY_ESCAPE))
+             return false;
+@@ -23778,10 +23779,10 @@
+         {
+             // def
+             int arg_read = 0;
+-            char c;
++            char c = '\n';
+             for (i = 0; i < 79; ++i)
+             {
+-                doom_read(f, &c, 1);
++                if (doom_read(f, &c, 1) != 1) { c = '\n'; break; }
+                 if (c == ' ' || c == '\n' || c == '\t')
+                 {
+                     if (i > 0) arg_read++;
+@@ -23796,7 +23797,7 @@
+             {
+                 while (1)
+                 {
+-                    doom_read(f, &c, 1);
++                    if (doom_read(f, &c, 1) != 1) { c = '\n'; break; }
+                     if (c != ' ' && c != '\t') break;
+                 }
+ 
+@@ -23804,10 +23805,10 @@
+                 i = 0;
+                 if (c != '\n')
+                 {
+-                    for (; i < 260;)
++                    for (; i < (int)sizeof(strparm) - 1;)
+                     {
+                         strparm[i++] = c;
+-                        doom_read(f, &c, 1);
++                        if (doom_read(f, &c, 1) != 1) c = '\n';
+                         if (c == '\n')
+                         {
+                             if (i > 0) arg_read++;
+@@ -32290,7 +32291,7 @@
+     player->psprites[ps_flash].sx = player->psprites[ps_weapon].sx;
+     player->psprites[ps_flash].sy = player->psprites[ps_weapon].sy;
+ }
+-#define PADSAVEP() save_p += (4 - ((long long)save_p & 3)) & 3
++#define PADSAVEP() save_p += (sizeof(void*) - ((uintptr_t)save_p % sizeof(void*))) % sizeof(void*)
+ 
+ 
+ byte* save_p;

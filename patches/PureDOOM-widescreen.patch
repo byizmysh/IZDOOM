@@ -1,0 +1,1107 @@
+--- a/PureDOOM.h
++++ b/PureDOOM.h
+@@ -4962,7 +4962,7 @@
+ #define SIL_TOP 2
+ #define SIL_BOTH 3
+ 
+-#define MAXDRAWSEGS 256
++#define MAXDRAWSEGS 384
+ 
+ 
+ //
+@@ -5334,11 +5334,11 @@
+     byte pad1;
+     // Here lies the rub for all
+     //  dynamic resize/change of resolution.
+-    byte top[SCREENWIDTH];
++    byte top[IZ_GAME_WIDE_WIDTH];
+     byte pad2;
+     byte pad3;
+     // See above.
+-    byte bottom[SCREENWIDTH];
++    byte bottom[IZ_GAME_WIDE_WIDTH];
+     byte pad4;
+ } visplane_t;
+ 
+@@ -6119,7 +6119,7 @@
+ extern angle_t clipangle;
+ 
+ extern int viewangletox[FINEANGLES / 2];
+-extern angle_t xtoviewangle[SCREENWIDTH + 1];
++extern angle_t xtoviewangle[IZ_GAME_WIDE_WIDTH + 1];
+ 
+ extern fixed_t rw_distance;
+ extern angle_t rw_normalangle;
+@@ -6285,11 +6285,11 @@
+ extern planefunction_t floorfunc;
+ extern planefunction_t ceilingfunc_t;
+ 
+-extern short floorclip[SCREENWIDTH];
+-extern short ceilingclip[SCREENWIDTH];
++extern short floorclip[IZ_GAME_WIDE_WIDTH];
++extern short ceilingclip[IZ_GAME_WIDE_WIDTH];
+ 
+ extern fixed_t yslope[SCREENHEIGHT];
+-extern fixed_t distscale[SCREENWIDTH];
++extern fixed_t distscale[IZ_GAME_WIDE_WIDTH];
+ 
+ void R_InitPlanes(void);
+ void R_ClearPlanes(void);
+@@ -6319,8 +6319,8 @@
+ 
+ // Constant arrays used for psprite clipping
+ // and initializing clipping.
+-extern short negonearray[SCREENWIDTH];
+-extern short screenheightarray[SCREENWIDTH];
++extern short negonearray[IZ_GAME_WIDE_WIDTH];
++extern short screenheightarray[IZ_GAME_WIDE_WIDTH];
+ 
+ // vars for R_DrawMaskedColumn
+ extern short* mfloorclip;
+@@ -6809,6 +6809,8 @@
+                        patch_t* patch);
+ 
+ void V_DrawPatchRectDirect(int x, int y, int scrn, patch_t* patch, int src_x, int src_w);
++static void V_DrawPatchTo(byte* target, int pitch, int x, int y, patch_t* patch,
++                          int first, int width);
+ 
+ // Draw a linear block of pixels into the view buffer.
+ void V_DrawBlock(int x,
+@@ -7587,33 +7589,6 @@
+ 
+     doom_memcpy(screen_buffer, screens[0], SCREENWIDTH * SCREENHEIGHT);
+ 
+-    extern doom_boolean menuactive;
+-    extern gamestate_t gamestate; 
+-    extern doom_boolean automapactive;
+-    extern int crosshair;
+-
+-    // Draw crosshair
+-    if (crosshair && 
+-        !menuactive &&
+-        gamestate == GS_LEVEL &&
+-        !automapactive)
+-    {
+-        int y;
+-        extern int setblocks;
+-        if (setblocks == 11) y = SCREENHEIGHT / 2 + 8;
+-        else y = SCREENHEIGHT / 2 - 8;
+-        for (i = 0; i < 2; ++i)
+-        {
+-            screen_buffer[SCREENWIDTH / 2 - 2 - i + y * SCREENWIDTH] = 4;
+-            screen_buffer[SCREENWIDTH / 2 + 2 + i + y * SCREENWIDTH] = 4;
+-        }
+-        for (i = 0; i < 2; ++i)
+-        {
+-            screen_buffer[SCREENWIDTH / 2 + (y - 2 - i) * SCREENWIDTH] = 4;
+-            screen_buffer[SCREENWIDTH / 2 + (y + 2 + i) * SCREENWIDTH] = 4;
+-        }
+-    }
+-
+     if (channels == 1)
+     {
+         return screen_buffer;
+@@ -7906,7 +7881,6 @@
+ 
+ static int leveljuststarted = 1; // kluge until AM_LevelInit() is called
+ 
+-static int finit_width = SCREENWIDTH;
+ static int finit_height = SCREENHEIGHT - 32;
+ 
+ // location of window on screen
+@@ -8144,7 +8118,6 @@
+     static event_t st_notify = { ev_keyup, AM_MSGENTERED };
+ 
+     automapactive = true;
+-    fb = screens[0];
+ 
+     f_oldloc.x = DOOM_MAXINT;
+     amclock = 0;
+@@ -8223,7 +8196,7 @@
+     leveljuststarted = 0;
+ 
+     f_x = f_y = 0;
+-    f_w = finit_width;
++    f_w = iz_widescreen ? IZ_GAME_WIDE_WIDTH : SCREENWIDTH;
+     f_h = finit_height;
+ 
+     AM_clearMarks();
+@@ -8253,6 +8226,31 @@
+ //
+ //
+ //
++static void AM_ResizeViewport(void)
++{
++    int width = iz_widescreen ? IZ_GAME_WIDE_WIDTH : SCREENWIDTH;
++    if (width == f_w)
++        return;
++
++    // Resize the saved zoom window around its center as well.
++    fixed_t previous_scale = FixedDiv(f_w << FRACBITS, old_m_w);
++    fixed_t previous_width = FixedMul(width << FRACBITS, FixedDiv(FRACUNIT, previous_scale));
++    old_m_x += (old_m_w - previous_width) / 2;
++    old_m_w = previous_width;
++
++    f_w = width;
++    fixed_t horizontal_limit = FixedDiv(f_w << FRACBITS, max_w);
++    fixed_t vertical_limit = FixedDiv(f_h << FRACBITS, max_h);
++    min_scale_mtof = horizontal_limit < vertical_limit ? horizontal_limit : vertical_limit;
++    if (scale_mtof < min_scale_mtof)
++    {
++        scale_mtof = min_scale_mtof;
++        scale_ftom = FixedDiv(FRACUNIT, scale_mtof);
++    }
++    AM_activateNewScale();
++}
++
++
+ void AM_Start(void)
+ {
+     static int lastlevel = -1, lastepisode = -1;
+@@ -8265,6 +8263,7 @@
+         lastlevel = gamemap;
+         lastepisode = gameepisode;
+     }
++    AM_ResizeViewport();
+     AM_initVariables();
+     AM_loadPics();
+ }
+@@ -8982,7 +8981,7 @@
+             fx = CXMTOF(markpoints[i].x);
+             fy = CYMTOF(markpoints[i].y);
+             if (fx >= f_x && fx <= f_w - w && fy >= f_y && fy <= f_h - h)
+-                V_DrawPatch(fx, fy, FB, marknums[i]);
++                V_DrawPatchTo(fb, f_w, fx, fy, marknums[i], 0, SHORT(marknums[i]->width));
+         }
+     }
+ }
+@@ -8998,6 +8997,8 @@
+ {
+     if (!automapactive) return;
+ 
++    AM_ResizeViewport();
++    fb = iz_widescreen ? iz_wide_view : screens[0];
+     AM_clearFB(BACKGROUND);
+     if (grid)
+         AM_drawGrid(GRIDCOLORS);
+@@ -9009,7 +9010,14 @@
+ 
+     AM_drawMarks();
+ 
+-    V_MarkRect(f_x, f_y, f_w, f_h);
++    if (iz_widescreen)
++    {
++        for (int y = 0; y < f_h; ++y)
++            doom_memcpy(screens[0] + y * SCREENWIDTH,
++                        fb + y * f_w + IZ_GAME_SIDE_WIDTH, SCREENWIDTH);
++        iz_wide_rendered = true;
++    }
++    V_MarkRect(f_x, f_y, SCREENWIDTH, f_h);
+ }
+ weaponinfo_t weaponinfo[NUMWEAPONS] =
+ {
+@@ -9234,6 +9242,26 @@
+ // D_Display
+ //  draw current display, possibly wiping it from the previous
+ //
++static void D_DrawCrosshair(void)
++{
++    extern int crosshair;
++    extern doom_boolean menuactive;
++    extern int messageToPrint;
++
++    if (!crosshair || menuactive || messageToPrint)
++        return;
++
++    int center = (viewwindowy + viewheight / 2) * SCREENWIDTH + SCREENWIDTH / 2;
++    for (int i = 2; i <= 3; ++i)
++    {
++        screens[0][center - i] = 4;
++        screens[0][center + i] = 4;
++        screens[0][center - i * SCREENWIDTH] = 4;
++        screens[0][center + i * SCREENWIDTH] = 4;
++    }
++}
++
++
+ void D_Display(void)
+ {
+     static doom_boolean viewactivestate = false;
+@@ -9247,6 +9275,7 @@
+     doom_boolean wipe;
+     doom_boolean redrawsbar;
+ 
++    iz_wide_rendered = false;
+     if (nodrawers)
+         return; // for comparative timing / profiling
+ 
+@@ -9260,11 +9289,13 @@
+         borderdrawcount = 3;
+     }
+ 
++    int width = iz_widescreen ? IZ_GAME_WIDE_WIDTH : SCREENWIDTH;
++
+     // save the current screen if about to wipe
+     if (gamestate != wipegamestate)
+     {
+         wipe = true;
+-        wipe_StartScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);
++        wipe_StartScreen(0, 0, width, SCREENHEIGHT);
+     }
+     else
+         wipe = false;
+@@ -9305,10 +9336,11 @@
+     I_UpdateNoBlit();
+ 
+     // draw the view directly
+-    if (gamestate == GS_LEVEL && !automapactive && gametic)
++    doom_boolean draw_view = gamestate == GS_LEVEL && !automapactive && gametic;
++    if (draw_view)
+         R_RenderPlayerView(&players[displayplayer]);
+ 
+-    if (gamestate == GS_LEVEL && gametic)
++    if (!iz_widescreen && gamestate == GS_LEVEL && gametic)
+         HU_Drawer();
+ 
+     // clean up border stuff
+@@ -9335,6 +9367,9 @@
+ 
+     }
+ 
++    if (iz_widescreen && gamestate == GS_LEVEL && gametic)
++        HU_Drawer();
++
+     menuactivestate = menuactive;
+     viewactivestate = viewactive;
+     inhelpscreensstate = inhelpscreens;
+@@ -9352,8 +9387,14 @@
+     }
+ 
+ 
++    if (draw_view && !wipe)
++        D_DrawCrosshair();
++
+     // menus go directly to the screen
+     M_Drawer();          // menu is drawn even on top of everything
++    if (iz_widescreen)
++        iz_compose_wide_frame(iz_wide_rendered && !inhelpscreens);
++    iz_wide_frame_valid = iz_widescreen;
+     NetUpdate();         // send out any new accumulation
+ 
+ 
+@@ -9366,7 +9407,7 @@
+     }
+ 
+     // wipe update
+-    wipe_EndScreen(0, 0, SCREENWIDTH, SCREENHEIGHT);
++    wipe_EndScreen(0, 0, width, SCREENHEIGHT);
+ 
+     wipestart = I_GetTime() - 1;
+ 
+@@ -9394,7 +9435,8 @@
+ //
+ void D_UpdateWipe(void)
+ {
+-    if (wipe_ScreenWipe(wipe_Melt, 0, 0, SCREENWIDTH, SCREENHEIGHT, 1))
++    int width = iz_widescreen ? IZ_GAME_WIDE_WIDTH : SCREENWIDTH;
++    if (wipe_ScreenWipe(wipe_Melt, 0, 0, width, SCREENHEIGHT, 1))
+         is_wiping_screen = false;
+ }
+ 
+@@ -11856,6 +11898,8 @@
+ static byte* wipe_scr_start;
+ static byte* wipe_scr_end;
+ static byte* wipe_scr;
++static short wipe_wide_start[IZ_GAME_WIDE_WIDTH * SCREENHEIGHT / 2];
++static short wipe_wide_end[IZ_GAME_WIDE_WIDTH * SCREENHEIGHT / 2];
+ 
+ static int* y;
+ 
+@@ -12021,17 +12065,36 @@
+ 
+ int wipe_StartScreen(int x, int y, int width, int height)
+ {
+-    wipe_scr_start = screens[2];
+-    I_ReadScreen(wipe_scr_start);
++    if (width == IZ_GAME_WIDE_WIDTH)
++    {
++        if (!iz_wide_frame_valid)
++            iz_compose_wide_frame(false);
++        wipe_scr_start = (byte*)wipe_wide_start;
++        doom_memcpy(wipe_scr_start, iz_wide_frame, width * height);
++    }
++    else
++    {
++        wipe_scr_start = screens[2];
++        I_ReadScreen(wipe_scr_start);
++    }
+     return 0;
+ }
+ 
+ 
+ int wipe_EndScreen(int x, int y, int width, int height)
+ {
+-    wipe_scr_end = screens[3];
+-    I_ReadScreen(wipe_scr_end);
+-    V_DrawBlock(x, y, 0, width, height, wipe_scr_start); // restore start scr.
++    if (width == IZ_GAME_WIDE_WIDTH)
++    {
++        wipe_scr_end = (byte*)wipe_wide_end;
++        doom_memcpy(wipe_scr_end, iz_wide_frame, width * height);
++        doom_memcpy(iz_wide_frame, wipe_scr_start, width * height);
++    }
++    else
++    {
++        wipe_scr_end = screens[3];
++        I_ReadScreen(wipe_scr_end);
++        V_DrawBlock(x, y, 0, width, height, wipe_scr_start); // restore start scr.
++    }
+     return 0;
+ }
+ 
+@@ -12052,7 +12115,7 @@
+     {
+         go = 1;
+         // wipe_scr = (byte *) Z_Malloc(width*height, PU_STATIC, 0); // DEBUG
+-        wipe_scr = screens[0];
++        wipe_scr = width == IZ_GAME_WIDE_WIDTH ? iz_wide_frame : screens[0];
+         (*wipes[wipeno * 3])(width, height, ticks);
+     }
+ 
+@@ -21458,6 +21521,7 @@
+ void M_ChangeDetail(int choice);
+ void M_MouseOptions(int choice);
+ void M_SizeDisplay(int choice);
++void M_ChangeAspect(int choice);
+ void M_StartGame(int choice);
+ void M_Sound(int choice);
+ void M_ChangeCrosshair(int choice);
+@@ -21505,6 +21569,7 @@
+ {
+     newgame = 0,
+     options,
++    display_aspect,
+     loadgame,
+     savegame,
+     readthis,
+@@ -21516,6 +21581,7 @@
+ {
+     {1,"M_NGAME",M_NewGame,'n'},
+     {1,"M_OPTION",M_Options,'o'},
++    {2,"M_DISP",M_ChangeAspect,'d'},
+     {1,"M_LOADG",M_LoadGame,'l'},
+     {1,"M_SAVEG",M_SaveGame,'s'},
+     // Another hickup with Special edition.
+@@ -21529,7 +21595,7 @@
+     0,
+     MainMenu,
+     M_DrawMainMenu,
+-    97,64,
++    97,61,
+     0
+ };
+ 
+@@ -22364,9 +22430,39 @@
+ //
+ // M_DrawMainMenu
+ //
++enum { MAIN_MENU_LINE_HEIGHT = 15 };
++
+ void M_DrawMainMenu(void)
+ {
+-    V_DrawPatchDirect(94, 2, 0, W_CacheLumpName("M_DOOM", PU_CACHE));
++    V_DrawPatchDirect(94, 0, 0, W_CacheLumpName("M_DOOM", PU_CACHE));
++
++    int x = MainDef.x + 98;
++    int y = MainDef.y + display_aspect * MAIN_MENU_LINE_HEIGHT;
++    const char* ratio = iz_widescreen ? "16:9" : "4:3";
++    char digit[] = "STTNUM0";
++    for (; *ratio; ++ratio)
++    {
++        if (*ratio == ':')
++        {
++            V_DrawPatchRectDirect(x, y, 0, W_CacheLumpName("M_MESSG", PU_CACHE), 113, 5);
++            x += 7;
++        }
++        else
++        {
++            digit[6] = *ratio;
++            patch_t* glyph = W_CacheLumpName(digit, PU_CACHE);
++            V_DrawPatchDirect(x + SHORT(glyph->leftoffset), y, 0, glyph);
++            x += SHORT(glyph->width) + 1;
++        }
++    }
++}
++
++void M_ChangeAspect(int choice)
++{
++    (void)choice;
++    iz_widescreen = !iz_widescreen;
++    R_SetViewSize(screenblocks, detailLevel);
++    M_SaveDefaults();
+ }
+ 
+ 
+@@ -23299,9 +23395,7 @@
+         extern lighttable_t* colormaps;
+         for (int j = 0, len = SCREENWIDTH * SCREENHEIGHT; j < len; ++j)
+         {
+-            byte color = screens[0][j];
+-            color = colormaps[color + (20 * 256)];
+-            screens[0][j] = color;
++            screens[0][j] = colormaps[MENU_SHADE * 256 + screens[0][j]];
+         }
+     }
+ 
+@@ -23312,6 +23406,7 @@
+     x = currentMenu->x;
+     y = currentMenu->y;
+     max = currentMenu->numitems;
++    int line_height = currentMenu == &MainDef ? MAIN_MENU_LINE_HEIGHT : LINEHEIGHT;
+ 
+     for (i = 0; i < max; i++)
+     {
+@@ -23327,12 +23422,12 @@
+                 V_DrawPatchDirect(x, y, 0, W_CacheLumpName(menuitem->name, PU_CACHE));
+             }
+         }
+-        y += LINEHEIGHT;
++        y += line_height;
+     }
+ 
+ 
+     // DRAW SKULL
+-    V_DrawPatchDirect(x + SKULLXOFF, currentMenu->y - 5 + itemOn * LINEHEIGHT, 0,
++    V_DrawPatchDirect(x + SKULLXOFF, currentMenu->y - 5 + itemOn * line_height, 0,
+                       W_CacheLumpName(skullName[whichSkull], PU_CACHE));
+ 
+ }
+@@ -23550,6 +23645,7 @@
+     {"mouse_sensitivity",&mouseSensitivity, 5},
+     {"sfx_volume",&snd_SfxVolume, 8},
+     {"music_volume",&snd_MusicVolume, 8},
++    {"widescreen",&iz_widescreen, 0},
+     {"show_messages",&showMessages, 1},
+ 
+     {"key_right",&key_right, KEY_RIGHTARROW},
+@@ -36140,7 +36236,7 @@
+     else
+         player->fixedcolormap = 0;
+ }
+-#define MAXSEGS 32
++#define MAXSEGS (IZ_GAME_WIDE_WIDTH / 2 + 2)
+ 
+ 
+ //
+@@ -37503,6 +37599,7 @@
+ int viewwindowy;
+ byte* ylookup[MAXHEIGHT];
+ int columnofs[MAXWIDTH];
++static int render_pitch = SCREENWIDTH;
+ 
+ // Color tables for different players,
+ //  translate a limited part to another
+@@ -37565,7 +37662,7 @@
+         return;
+ 
+ #ifdef RANGECHECK 
+-    if ((unsigned)dc_x >= SCREENWIDTH
++    if ((unsigned)dc_x >= (unsigned)viewwidth
+         || dc_yl < 0
+         || dc_yh >= SCREENHEIGHT)
+     {
+@@ -37600,7 +37697,7 @@
+         //  using a lighting/special effects LUT.
+         *dest = dc_colormap[dc_source[(frac >> FRACBITS) & 127]];
+ 
+-        dest += SCREENWIDTH;
++        dest += render_pitch;
+         frac += fracstep;
+ 
+     } while (count--);
+@@ -37622,7 +37719,7 @@
+         return;
+ 
+ #ifdef RANGECHECK 
+-    if ((unsigned)dc_x >= SCREENWIDTH
++    if ((unsigned)dc_x >= (unsigned)viewwidth
+         || dc_yl < 0
+         || dc_yh >= SCREENHEIGHT)
+     {
+@@ -37650,8 +37747,8 @@
+     {
+         // Hack. Does not work corretly.
+         *dest2 = *dest = dc_colormap[dc_source[(frac >> FRACBITS) & 127]];
+-        dest += SCREENWIDTH;
+-        dest2 += SCREENWIDTH;
++        dest += render_pitch;
++        dest2 += render_pitch;
+         frac += fracstep;
+ 
+     } while (count--);
+@@ -37693,7 +37790,7 @@
+ 
+ 
+ #ifdef RANGECHECK 
+-    if ((unsigned)dc_x >= SCREENWIDTH
++    if ((unsigned)dc_x >= (unsigned)viewwidth
+         || dc_yl < 0 || dc_yh >= SCREENHEIGHT)
+     {
+         //I_Error("Error: R_DrawFuzzColumn: %i to %i at %i",
+@@ -37725,13 +37822,13 @@
+         //  a pixel that is either one column
+         //  left or right of the current one.
+         // Add index from colormap to index.
+-        *dest = colormaps[6 * 256 + dest[fuzzoffset[fuzzpos]]];
++        *dest = colormaps[6 * 256 + dest[fuzzoffset[fuzzpos] < 0 ? -render_pitch : render_pitch]];
+ 
+         // Clamp table lookup index.
+         if (++fuzzpos == FUZZTABLE)
+             fuzzpos = 0;
+ 
+-        dest += SCREENWIDTH;
++        dest += render_pitch;
+ 
+         frac += fracstep;
+     } while (count--);
+@@ -37759,7 +37856,7 @@
+         return;
+ 
+ #ifdef RANGECHECK 
+-    if ((unsigned)dc_x >= SCREENWIDTH
++    if ((unsigned)dc_x >= (unsigned)viewwidth
+         || dc_yl < 0
+         || dc_yh >= SCREENHEIGHT)
+     {
+@@ -37792,7 +37889,7 @@
+         // Thus the "green" ramp of the player 0 sprite
+         //  is mapped to gray, red, black/indigo. 
+         *dest = dc_colormap[dc_translation[dc_source[frac >> FRACBITS]]];
+-        dest += SCREENWIDTH;
++        dest += render_pitch;
+ 
+         frac += fracstep;
+     } while (count--);
+@@ -37876,7 +37973,7 @@
+ #ifdef RANGECHECK 
+     if (ds_x2 < ds_x1
+         || ds_x1<0
+-        || ds_x2 >= SCREENWIDTH
++        || ds_x2 >= viewwidth
+         || (unsigned)ds_y>SCREENHEIGHT)
+     {
+         //I_Error("Error: R_DrawSpan: %i to %i at %i",
+@@ -37931,7 +38028,7 @@
+ #ifdef RANGECHECK 
+     if (ds_x2 < ds_x1
+         || ds_x1<0
+-        || ds_x2 >= SCREENWIDTH
++        || ds_x2 >= viewwidth
+         || (unsigned)ds_y>SCREENHEIGHT)
+     {
+         //I_Error("Error: R_DrawSpan: %i to %i at %i",
+@@ -37987,21 +38084,23 @@
+     // Handle resize,
+     //  e.g. smaller view windows
+     //  with border and/or status bar.
+-    viewwindowx = (SCREENWIDTH - width) >> 1;
++    viewwindowx = (SCREENWIDTH - scaledviewwidth) >> 1;
++    render_pitch = iz_widescreen ? IZ_GAME_WIDE_WIDTH : SCREENWIDTH;
++    byte* target = iz_widescreen ? iz_wide_view : screens[0];
+ 
+     // Column offset. For windows.
+     for (i = 0; i < width; i++)
+         columnofs[i] = viewwindowx + i;
+ 
+     // Samw with base row offset.
+-    if (width == SCREENWIDTH)
++    if (scaledviewwidth == SCREENWIDTH)
+         viewwindowy = 0;
+     else
+         viewwindowy = (SCREENHEIGHT - SBARHEIGHT - height) >> 1;
+ 
+     // Preclaculate all row offsets.
+     for (i = 0; i < height; i++)
+-        ylookup[i] = screens[0] + (i + viewwindowy) * SCREENWIDTH;
++        ylookup[i] = target + (i + viewwindowy) * render_pitch;
+ }
+ 
+ 
+@@ -38013,11 +38112,9 @@
+ //
+ void R_FillBackScreen(void)
+ {
+-    byte* src;
+-    byte* dest;
+-    int x;
+-    int y;
+-    patch_t* patch;
++    int pitch = iz_widescreen ? IZ_GAME_WIDE_WIDTH : SCREENWIDTH;
++    byte* background = iz_widescreen ? iz_wide_back : screens[1];
++    int width = pitch - 2 * viewwindowx;
+ 
+     // DOOM border patch.
+     char name1[] = "FLOOR7_2";
+@@ -38027,7 +38124,15 @@
+ 
+     char* name;
+ 
+-    if (scaledviewwidth == 320)
++    if (iz_widescreen)
++    {
++        const byte* metal = W_CacheLumpName("FLAT5_4", PU_CACHE);
++        for (int y = SCREENHEIGHT - SBARHEIGHT; y < SCREENHEIGHT; ++y)
++            for (int x = 0; x < pitch; ++x)
++                background[y * pitch + x] = metal[((y & 63) << 6) + (x & 63)];
++    }
++
++    if (viewwindowx == 0)
+         return;
+ 
+     if (gamemode == commercial)
+@@ -38035,62 +38140,40 @@
+     else
+         name = name1;
+ 
+-    src = W_CacheLumpName(name, PU_CACHE);
+-    dest = screens[1];
+-
+-    for (y = 0; y < SCREENHEIGHT - SBARHEIGHT; y++)
++    const byte* flat = W_CacheLumpName(name, PU_CACHE);
++    for (int y = 0; y < SCREENHEIGHT - SBARHEIGHT; ++y)
+     {
+-        for (x = 0; x < SCREENWIDTH / 64; x++)
+-        {
+-            doom_memcpy(dest, src + ((y & 63) << 6), 64);
+-            dest += 64;
+-        }
+-
+-        if (SCREENWIDTH & 63)
+-        {
+-            doom_memcpy(dest, src + ((y & 63) << 6), SCREENWIDTH & 63);
+-            dest += (SCREENWIDTH & 63);
+-        }
++        byte* row = background + y * pitch;
++        const byte* tile = flat + ((y & 63) << 6);
++        for (int x = 0; x < pitch; x += 64)
++            doom_memcpy(row + x, tile, pitch - x < 64 ? pitch - x : 64);
++    }
++
++    int left = viewwindowx;
++    int right = left + width;
++    int top = viewwindowy;
++    int bottom = top + viewheight;
++    static char* const horizontal_edges[] = {"brdr_t", "brdr_b"};
++    static char* const vertical_edges[] = {"brdr_l", "brdr_r"};
++    for (int i = 0; i < 2; ++i)
++    {
++        patch_t* edge = W_CacheLumpName(horizontal_edges[i], PU_CACHE);
++        for (int x = left; x < right; x += 8)
++            V_DrawPatchTo(background, pitch, x, i ? bottom : top - 8,
++                          edge, 0, right - x < 8 ? right - x : 8);
++
++        edge = W_CacheLumpName(vertical_edges[i], PU_CACHE);
++        for (int y = top; y < bottom; y += 8)
++            V_DrawPatchTo(background, pitch, i ? right : left - 8, y, edge, 0, SHORT(edge->width));
++    }
++
++    static char* const corners[] = {"brdr_tl", "brdr_tr", "brdr_bl", "brdr_br"};
++    for (int i = 0; i < 4; ++i)
++    {
++        patch_t* corner = W_CacheLumpName(corners[i], PU_CACHE);
++        V_DrawPatchTo(background, pitch, i & 1 ? right : left - 8,
++                      i & 2 ? bottom : top - 8, corner, 0, SHORT(corner->width));
+     }
+-
+-    patch = W_CacheLumpName("brdr_t", PU_CACHE);
+-
+-    for (x = 0; x < scaledviewwidth; x += 8)
+-        V_DrawPatch(viewwindowx + x, viewwindowy - 8, 1, patch);
+-    patch = W_CacheLumpName("brdr_b", PU_CACHE);
+-
+-    for (x = 0; x < scaledviewwidth; x += 8)
+-        V_DrawPatch(viewwindowx + x, viewwindowy + viewheight, 1, patch);
+-    patch = W_CacheLumpName("brdr_l", PU_CACHE);
+-
+-    for (y = 0; y < viewheight; y += 8)
+-        V_DrawPatch(viewwindowx - 8, viewwindowy + y, 1, patch);
+-    patch = W_CacheLumpName("brdr_r", PU_CACHE);
+-
+-    for (y = 0; y < viewheight; y += 8)
+-        V_DrawPatch(viewwindowx + scaledviewwidth, viewwindowy + y, 1, patch);
+-
+-
+-    // Draw beveled edge. 
+-    V_DrawPatch(viewwindowx - 8,
+-                viewwindowy - 8,
+-                1,
+-                W_CacheLumpName("brdr_tl", PU_CACHE));
+-
+-    V_DrawPatch(viewwindowx + scaledviewwidth,
+-                viewwindowy - 8,
+-                1,
+-                W_CacheLumpName("brdr_tr", PU_CACHE));
+-
+-    V_DrawPatch(viewwindowx - 8,
+-                viewwindowy + viewheight,
+-                1,
+-                W_CacheLumpName("brdr_bl", PU_CACHE));
+-
+-    V_DrawPatch(viewwindowx + scaledviewwidth,
+-                viewwindowy + viewheight,
+-                1,
+-                W_CacheLumpName("brdr_br", PU_CACHE));
+ }
+ 
+ 
+@@ -38125,6 +38208,25 @@
+     if (scaledviewwidth == SCREENWIDTH)
+         return;
+ 
++    if (iz_widescreen)
++    {
++        int inset = viewwindowx > IZ_GAME_SIDE_WIDTH ? viewwindowx - IZ_GAME_SIDE_WIDTH : 0;
++        for (int y = 0; y < SCREENHEIGHT - SBARHEIGHT; ++y)
++        {
++            const byte* background = iz_wide_back + y * IZ_GAME_WIDE_WIDTH + IZ_GAME_SIDE_WIDTH;
++            byte* row = screens[0] + y * SCREENWIDTH;
++            if (y < viewwindowy || y >= viewwindowy + viewheight)
++                doom_memcpy(row, background, SCREENWIDTH);
++            else if (inset)
++            {
++                doom_memcpy(row, background, inset);
++                doom_memcpy(row + SCREENWIDTH - inset, background + SCREENWIDTH - inset, inset);
++            }
++        }
++        V_MarkRect(0, 0, SCREENWIDTH, SCREENHEIGHT - SBARHEIGHT);
++        return;
++    }
++
+     top = ((SCREENHEIGHT - SBARHEIGHT) - viewheight) / 2;
+     side = (SCREENWIDTH - scaledviewwidth) / 2;
+ 
+@@ -38201,7 +38303,7 @@
+ // The xtoviewangleangle[] table maps a screen pixel
+ // to the lowest viewangle that maps back to x ranges
+ // from clipangle to -clipangle.
+-angle_t xtoviewangle[SCREENWIDTH + 1];
++angle_t xtoviewangle[IZ_GAME_WIDE_WIDTH + 1];
+ 
+ fixed_t* finecosine = &finesine[FINEANGLES / 4];
+ 
+@@ -38566,7 +38668,7 @@
+     //
+     // Calc focallength
+     // so FIELDOFVIEW angles covers SCREENWIDTH.
+-    focallength = FixedDiv(centerxfrac,
++    focallength = FixedDiv(projection,
+                            finetangent[FINEANGLES / 4 + FIELDOFVIEW / 2]);
+ 
+     for (i = 0; i < FINEANGLES / 2; i++)
+@@ -38693,13 +38795,15 @@
+     }
+ 
+     detailshift = setdetail;
+-    viewwidth = scaledviewwidth >> detailshift;
++    int render_width = scaledviewwidth + (iz_widescreen ? IZ_GAME_WIDE_WIDTH - SCREENWIDTH : 0);
++    int classic_width = scaledviewwidth >> detailshift;
++    viewwidth = render_width >> detailshift;
+ 
+     centery = viewheight / 2;
+     centerx = viewwidth / 2;
+     centerxfrac = centerx << FRACBITS;
+     centeryfrac = centery << FRACBITS;
+-    projection = centerxfrac;
++    projection = (classic_width / 2) * FRACUNIT;
+ 
+     if (!detailshift)
+     {
+@@ -38716,13 +38820,13 @@
+         spanfunc = R_DrawSpanLow;
+     }
+ 
+-    R_InitBuffer(scaledviewwidth, viewheight);
++    R_InitBuffer(render_width, viewheight);
+ 
+     R_InitTextureMapping();
+ 
+     // psprite scales
+-    pspritescale = FRACUNIT * viewwidth / SCREENWIDTH;
+-    pspriteiscale = FRACUNIT * SCREENWIDTH / viewwidth;
++    pspritescale = FRACUNIT * classic_width / SCREENWIDTH;
++    pspriteiscale = FRACUNIT * SCREENWIDTH / classic_width;
+ 
+     // thing clipping
+     for (i = 0; i < viewwidth; i++)
+@@ -38733,7 +38837,7 @@
+     {
+         dy = ((i - viewheight / 2) << FRACBITS) + FRACUNIT / 2;
+         dy = doom_abs(dy);
+-        yslope[i] = FixedDiv((viewwidth << detailshift) / 2 * FRACUNIT, dy);
++        yslope[i] = FixedDiv(scaledviewwidth / 2 * FRACUNIT, dy);
+     }
+ 
+     for (i = 0; i < viewwidth; i++)
+@@ -38749,7 +38853,7 @@
+         startmap = ((LIGHTLEVELS - 1 - i) * 2) * NUMCOLORMAPS / LIGHTLEVELS;
+         for (j = 0; j < MAXLIGHTSCALE; j++)
+         {
+-            level = startmap - j * SCREENWIDTH / (viewwidth << detailshift) / DISTMAP;
++            level = startmap - j * SCREENWIDTH / scaledviewwidth / DISTMAP;
+ 
+             if (level < 0)
+                 level = 0;
+@@ -38884,11 +38988,21 @@
+ 
+     R_DrawMasked();
+ 
++    if (iz_widescreen)
++    {
++        int inset = viewwindowx > IZ_GAME_SIDE_WIDTH ? viewwindowx - IZ_GAME_SIDE_WIDTH : 0;
++        for (int y = viewwindowy; y < viewwindowy + viewheight; ++y)
++            doom_memcpy(screens[0] + y * SCREENWIDTH + inset,
++                        iz_wide_view + y * IZ_GAME_WIDE_WIDTH + IZ_GAME_SIDE_WIDTH + inset,
++                        SCREENWIDTH - 2 * inset);
++        iz_wide_rendered = true;
++    }
++
+     // Check for new console commands.
+     NetUpdate();
+ }
+-#define MAXVISPLANES        128
+-#define MAXOPENINGS        SCREENWIDTH*64
++#define MAXVISPLANES        192
++#define MAXOPENINGS        (IZ_GAME_WIDE_WIDTH * 96)
+ 
+ 
+ planefunction_t floorfunc;
+@@ -38913,8 +39027,8 @@
+ //  floorclip starts out SCREENHEIGHT
+ //  ceilingclip starts out -1
+ //
+-short floorclip[SCREENWIDTH];
+-short ceilingclip[SCREENWIDTH];
++short floorclip[IZ_GAME_WIDE_WIDTH];
++short ceilingclip[IZ_GAME_WIDE_WIDTH];
+ 
+ //
+ // spanstart holds the start of a plane span
+@@ -38930,7 +39044,7 @@
+ fixed_t planeheight;
+ 
+ fixed_t yslope[SCREENHEIGHT];
+-fixed_t distscale[SCREENWIDTH];
++fixed_t distscale[IZ_GAME_WIDE_WIDTH];
+ fixed_t basexscale;
+ fixed_t baseyscale;
+ 
+@@ -39054,8 +39168,8 @@
+     angle = (viewangle - ANG90) >> ANGLETOFINESHIFT;
+ 
+     // scale will be unit scale at SCREENWIDTH/2 distance
+-    basexscale = FixedDiv(finecosine[angle], centerxfrac);
+-    baseyscale = -FixedDiv(finesine[angle], centerxfrac);
++    basexscale = FixedDiv(finecosine[angle], projection);
++    baseyscale = -FixedDiv(finesine[angle], projection);
+ }
+ 
+ 
+@@ -39093,7 +39207,7 @@
+     check->height = height;
+     check->picnum = picnum;
+     check->lightlevel = lightlevel;
+-    check->minx = SCREENWIDTH;
++    check->minx = viewwidth;
+     check->maxx = -1;
+ 
+     doom_memset(check->top, 0xff, sizeof(check->top));
+@@ -40041,8 +40155,8 @@
+ 
+ // constant arrays
+ //  used for psprite clipping and initializing clipping
+-short negonearray[SCREENWIDTH];
+-short screenheightarray[SCREENWIDTH];
++short negonearray[IZ_GAME_WIDE_WIDTH];
++short screenheightarray[IZ_GAME_WIDE_WIDTH];
+ 
+ // variables used to look up
+ //  and range check thing_t sprites patches
+@@ -40303,7 +40417,7 @@
+ {
+     int i;
+ 
+-    for (i = 0; i < SCREENWIDTH; i++)
++    for (i = 0; i < IZ_GAME_WIDE_WIDTH; i++)
+     {
+         negonearray[i] = -1;
+     }
+@@ -40857,8 +40971,8 @@
+ void R_DrawSprite(vissprite_t* spr)
+ {
+     drawseg_t* ds;
+-    short clipbot[SCREENWIDTH];
+-    short cliptop[SCREENWIDTH];
++    short clipbot[IZ_GAME_WIDE_WIDTH];
++    short cliptop[IZ_GAME_WIDE_WIDTH];
+     int x;
+     int r1;
+     int r2;
+@@ -45590,63 +45704,7 @@
+ //
+ void V_DrawPatch(int x, int y, int scrn, patch_t* patch)
+ {
+-    int count;
+-    int col;
+-    column_t* column;
+-    byte* desttop;
+-    byte* dest;
+-    byte* source;
+-    int w;
+-
+-    y -= SHORT(patch->topoffset);
+-    x -= SHORT(patch->leftoffset);
+-#ifdef RANGECHECK 
+-    if (x<0
+-        || x + SHORT(patch->width) >SCREENWIDTH
+-        || y<0
+-        || y + SHORT(patch->height)>SCREENHEIGHT
+-        || (unsigned)scrn > 4)
+-    {
+-        //doom_print("Patch at %d,%d exceeds LFB\n", x, y);
+-        doom_print("Patch at ");
+-        doom_print(doom_itoa(x, 10));
+-        doom_print(",");
+-        doom_print(doom_itoa(y, 10));
+-        doom_print(" exceeds LFB\n");
+-        // No I_Error abort - what is up with TNT.WAD?
+-        doom_print("V_DrawPatch: bad patch (ignored)\n");
+-        return;
+-    }
+-#endif 
+-
+-    if (!scrn)
+-        V_MarkRect(x, y, SHORT(patch->width), SHORT(patch->height));
+-
+-    col = 0;
+-    desttop = screens[scrn] + y * SCREENWIDTH + x;
+-
+-    w = SHORT(patch->width);
+-
+-    for (; col < w; x++, col++, desttop++)
+-    {
+-        column = (column_t*)((byte*)patch + LONG(patch->columnofs[col]));
+-
+-        // step through the posts in a column 
+-        while (column->topdelta != 0xff)
+-        {
+-            source = (byte*)column + 3;
+-            dest = desttop + column->topdelta * SCREENWIDTH;
+-            count = column->length;
+-
+-            while (count--)
+-            {
+-                *dest = *source++;
+-                dest += SCREENWIDTH;
+-            }
+-            column = (column_t*)((byte*)column + column->length
+-                                 + 4);
+-        }
+-    }
++    V_DrawPatchRectDirect(x, y, scrn, patch, 0, SHORT(patch->width));
+ }
+ 
+ 
+@@ -45715,65 +45773,42 @@
+ }
+ 
+ 
+-void V_DrawPatchRectDirect(int x, int y, int scrn, patch_t* patch, int src_x, int src_w)
++static void V_DrawPatchTo(byte* target, int pitch, int x, int y, patch_t* patch,
++                          int first, int width)
+ {
+-    int count;
+-    int col;
+-    column_t* column;
+-    byte* desttop;
+-    byte* dest;
+-    byte* source;
+-    int w;
+-
+-    y -= SHORT(patch->topoffset);
+     x -= SHORT(patch->leftoffset);
+-#ifdef RANGECHECK 
+-    if (x<0
+-        || x + SHORT(src_w) >SCREENWIDTH
+-        || y<0
+-        || y + SHORT(patch->height)>SCREENHEIGHT
+-        || (unsigned)scrn > 4)
++    y -= SHORT(patch->topoffset);
++    for (int col = 0; col < width; ++col)
+     {
+-        //doom_print("Patch at %d,%d exceeds LFB\n", x, y);
+-        doom_print("Patch at ");
+-        doom_print(doom_itoa(x, 10));
+-        doom_print(",");
+-        doom_print(doom_itoa(y, 10));
+-        doom_print(" exceeds LFB\n");
+-        // No I_Error abort - what is up with TNT.WAD?
+-        doom_print("V_DrawPatch: bad patch (ignored)\n");
+-        return;
++        const column_t* column = (const column_t*)((const byte*)patch
++                                 + LONG(patch->columnofs[first + col]));
++        while (column->topdelta != 0xff)
++        {
++            const byte* source = (const byte*)column + 3;
++            byte* dest = target + (y + column->topdelta) * pitch + x + col;
++            for (int i = 0; i < column->length; ++i)
++                dest[i * pitch] = source[i];
++            column = (const column_t*)((const byte*)column + column->length + 4);
++        }
+     }
+-#endif 
+-
+-    if (!scrn)
+-        V_MarkRect(x, y, SHORT(src_w), SHORT(patch->height));
+-
+-    col = 0;
+-    desttop = screens[scrn] + y * SCREENWIDTH + x;
++}
+ 
+-    w = SHORT(src_w);
+ 
+-    for (; col < w; x++, col++, desttop++)
++void V_DrawPatchRectDirect(int x, int y, int scrn, patch_t* patch, int src_x, int src_w)
++{
++    int left = x - SHORT(patch->leftoffset);
++    int top = y - SHORT(patch->topoffset);
++#ifdef RANGECHECK
++    if (left < 0 || left + src_w > SCREENWIDTH || top < 0
++        || top + SHORT(patch->height) > SCREENHEIGHT || (unsigned)scrn > 4)
+     {
+-        column = (column_t*)((byte*)patch + LONG(patch->columnofs[col + src_x]));
+-
+-        // step through the posts in a column 
+-        while (column->topdelta != 0xff)
+-        {
+-            source = (byte*)column + 3;
+-            dest = desttop + column->topdelta * SCREENWIDTH;
+-            count = column->length;
+-
+-            while (count--)
+-            {
+-                *dest = *source++;
+-                dest += SCREENWIDTH;
+-            }
+-            column = (column_t*)((byte*)column + column->length
+-                                 + 4);
+-        }
++        doom_print("V_DrawPatch: bad patch (ignored)\n");
++        return;
+     }
++#endif
++    if (!scrn)
++        V_MarkRect(left, top, src_w, SHORT(patch->height));
++    V_DrawPatchTo(screens[scrn], SCREENWIDTH, x, y, patch, src_x, src_w);
+ }
+ 
+ 

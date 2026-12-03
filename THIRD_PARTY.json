@@ -5,7 +5,10 @@
       "paths": [
         "vendor/PureDOOM.h",
         "engine/PureDOOM-izdoom.h",
-        "patches/PureDOOM-izdoom.patch"
+        "patches/PureDOOM-izdoom.patch",
+        "patches/PureDOOM-movement.patch",
+        "patches/PureDOOM-native.patch",
+        "patches/PureDOOM-widescreen.patch"
       ],
       "license": "GPL-2.0",
       "upstream": "https://github.com/Daivuk/PureDOOM",
@@ -16,6 +19,7 @@
       "name": "IZMYSH integration and icon",
       "paths": [
         "src",
+        "native",
         "shaders",
         "tools",
         "build.py",
@@ -54,13 +58,21 @@
       "commit": "410d96855b5df5410ff591a90efeafa889119224"
     },
     {
+      "name": "libounce",
+      "version": "20261127-1",
+      "license": "ISC",
+      "upstream": "https://github.com/ouncebrew/libounce/releases/tag/20261127",
+      "role": "Switch 2 runtime linked from the installed SDK",
+      "notices": "libounce, libnx and mimalloc notices included in the NRO RomFS"
+    },
+    {
       "name": "Pinned AudioOut backend",
       "paths": [
         "dependencies/ims-gpu-pcm-cityfast"
       ],
       "license": "MIT",
       "licenseFile": "dependencies/ims-gpu-pcm-cityfast/LICENSE",
-      "role": "Initial AudioOut setup and final close; no PC audio stream"
+      "role": "Initial AudioOut setup and final close for the legacy GPU build"
     }
   ]
 }

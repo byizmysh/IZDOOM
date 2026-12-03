@@ -1,0 +1,105 @@
+--- PureDOOM.h
++++ PureDOOM.h
+@@ -28607,6 +28607,11 @@
+     if (thing == tmthing)
+         return true;
+ 
++    // Let a live player pass a killed monster before A_Fall clears MF_SOLID.
++    if (!demoplayback && tmthing->player && tmthing->player->playerstate == PST_LIVE
++        && (thing->flags & (MF_CORPSE | MF_COUNTKILL)) == (MF_CORPSE | MF_COUNTKILL))
++        return true;
++
+     // check for skulls slamming into things
+     if (tmthing->flags & MF_SKULLFLY)
+     {
+@@ -28937,6 +28942,16 @@
+     if (side == 1)
+         lineangle += ANG180;
+ 
++    if (slidemo->player) {
++        unsigned int tangent = lineangle >> ANGLETOFINESHIFT;
++        fixed_t tx = finecosine[tangent];
++        fixed_t ty = finesine[tangent];
++        fixed_t along = FixedMul(tmxmove, tx) + FixedMul(tmymove, ty);
++        tmxmove = FixedMul(along, tx);
++        tmymove = FixedMul(along, ty);
++        return;
++    }
++
+     moveangle = R_PointToAngle2(0, 0, tmxmove, tmymove);
+     deltaangle = moveangle - lineangle;
+ 
+@@ -28976,6 +28991,10 @@
+         goto isblocking;
+     }
+ 
++    // Match PIT_CheckLine for impassable two-sided lines.
++    if (li->flags & ML_BLOCKING)
++        goto isblocking;
++
+     // set openrange, opentop, openbottom
+     P_LineOpening(li);
+ 
+@@ -29070,8 +29089,13 @@
+     {
+         // the move most have hit the middle, so stairstep
+ stairstep:
+-        if (!P_TryMove(mo, mo->x, mo->y + mo->momy))
+-            P_TryMove(mo, mo->x + mo->momx, mo->y);
++        // Preserve only the component that actually moved.
++        if (mo->momy && P_TryMove(mo, mo->x, mo->y + mo->momy))
++            mo->momx = 0;
++        else if (mo->momx && P_TryMove(mo, mo->x + mo->momx, mo->y))
++            mo->momy = 0;
++        else
++            mo->momx = mo->momy = 0;
+         return;
+     }
+ 
+@@ -30448,6 +30472,7 @@
+     player_t* player;
+     fixed_t xmove;
+     fixed_t ymove;
++    int consumed_half = 0;
+ 
+     if (!mo->momx && !mo->momy)
+     {
+@@ -30479,7 +30504,8 @@
+ 
+     do
+     {
+-        if (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2)
++        if (xmove > MAXMOVE / 2 || ymove > MAXMOVE / 2 ||
++            (player && (xmove < -MAXMOVE / 2 || ymove < -MAXMOVE / 2)))
+         {
+             ptryx = mo->x + xmove / 2;
+             ptryy = mo->y + ymove / 2;
+@@ -30493,12 +30519,20 @@
+             xmove = ymove = 0;
+         }
+ 
++        fixed_t pending_x = ptryx - mo->x + xmove;
++        fixed_t pending_y = ptryy - mo->y + ymove;
+         if (!P_TryMove(mo, ptryx, ptryy))
+         {
+             // blocked move
+             if (mo->player)
+             {        // try to slide along it
++                /* Slide consumes the whole remaining movement, not a full
++                   second movement in addition to the pending half-step. */
++                mo->momx = pending_x;
++                mo->momy = pending_y;
+                 P_SlideMove(mo);
++                if (consumed_half) { mo->momx *= 2; mo->momy *= 2; }
++                xmove = ymove = 0;
+             }
+             else if (mo->flags & MF_MISSILE)
+             {
+@@ -30518,6 +30552,7 @@
+             else
+                 mo->momx = mo->momy = 0;
+         }
++        else if (xmove || ymove) consumed_half = 1;
+     } while (xmove || ymove);
+ 
+     // slow down

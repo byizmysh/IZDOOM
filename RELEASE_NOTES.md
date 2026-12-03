@@ -1,51 +1,40 @@
-# IZDOOM 0.18.2 - Console audio and widescreen
+# IZDOOM 0.2.0
 
-**Original DOOM music and sound effects now run on the Switch 2 GPU.** This experimental release also adds a proper 16:9 view, prepares the initial game state ahead of time and bundles the required AudioOut provider.
+IZDOOM 0.2.0 brings DOOM's nine-map shareware episode to Nintendo Switch 2 as a native SD application for **IZ2S 0.5.0** and **KaiHEN 20261201.1**. The original game data, sound effects and OPL soundtrack are bundled.
 
-## Download and install
+## What changed since 0.18.2
 
-[**Download the complete IZ2S bundle**](https://github.com/byizmysh/IZDOOM/releases/download/v0.18.2/IZDOOM-v0.18.2-IZ2S-bundle.zip)
+- **Native Switch 2 build.** The experimental GPU/RV32 build has been replaced by an AArch64 build using libounce. The game launches directly from SD and runs entirely on the console after installation.
+- **Continuous stereo audio.** The native AudioOut backend refills its 48 kHz queue during play, removing the 11 minute 39 second queue limit of 0.18.2. Music and sound effect volumes can be adjusted separately.
+- **4:3 and 16:9 display modes.** Switch formats from **Display** in the main menu. The choice is applied and saved immediately. The widescreen view, frame, status bar, automap and level transitions span the full width while the HUD and menus retain their original proportions. The crosshair stays centered as the viewport size changes.
+- **Analog movement and turning.** The left stick moves and strafes proportionally to its deflection, with a cap on diagonal speed. The right stick turns. The D-pad retains its digital controls and takes priority when the inputs overlap. Holding ZL keeps the original Doom run behavior. A short tap between game tics no longer produces a burst of speed.
+- **Movement and collision fixes.** Backward and leftward movement keep the correct sign on Switch 2. Sliding against diagonal walls and solid objects respects the remaining travel and clears blocked-axis momentum. Impassable railings stay solid, and a live player can walk over a freshly killed monster.
+- **Save, load and quit from the gamepad.** New save slots suggest a level name automatically. **Quit Game** saves settings and returns to the launcher. Settings and saved games live in `SD:/switch/izdoom/`.
 
-1. End your console session and close the IZ2S panel.
-2. Extract the entire archive.
-3. Run `node install.cjs "/path/to/IZ2S-Platform"` in the extracted folder.
-4. Restart the panel, refresh the library, load **IZDOOM** and open it on the console.
+## Release files
 
-The bundle includes both modules and shareware episode-one game data. Its installer verifies checksums, integrates app visibility with public IZ2S 0.21.0 and backs up changed files. No compiler, separate AudioOut download or separate IWAD download is needed.
+- **`izdoom.nro`** is the standalone Switch 2 executable for IZ2S and KaiHEN.
+- **`izdoom.iza`** is the import package for the IZ2S desktop **App library**.
+- **`SHA256SUMS`** contains the checksums for both files.
 
-[Installation guide](https://github.com/byizmysh/IZDOOM/blob/v0.18.2/INSTALL-IZ2S.md) · [Build from source](https://github.com/byizmysh/IZDOOM/blob/v0.18.2/BUILD-FROM-SOURCE.md)
+## Installation
 
-## Added
+### IZ2S 0.5.0
 
-- Original sound effects with eight simultaneous positional voices.
-- Thirteen original OPL music entries, decoded on the console GPU.
-- Console-owned 48 kHz stereo output and in-game music/effects volume controls.
-- A complete installation bundle containing IZDOOM and its pinned AudioOut dependency; source for both is included.
-- Expanded 16:9 field of view, preserving classic weapon, HUD and menu proportions.
-- Prepared first-scene initialization and optimizations to map setup, object processing and fixed-point arithmetic.
-- Integration with double-Minus launcher return and experimental retained audio sessions.
+1. Connect the Switch SD card to your PC and select it in the IZ2S desktop **App library**.
+2. Import `izdoom.iza`. The library installs it as `SD:/iz2s/modules/izdoom/launcher.nro`.
+3. Return the SD card to the console and open **IZDOOM** in the IZ2S launcher.
 
-## Fixed
+For manual installation, copy `izdoom.nro` to `SD:/iz2s/modules/izdoom/launcher.nro`, creating the folder if needed. For a transfer through **PC Link**, enable FTP in the IZ2S launcher with **L + R3**, then import `izdoom.nro` from the PC.
 
-- Fill the initial PCM buffer before AudioOut starts, correcting the empty-buffer condition behind the reported 20-25 second sound delay. Exact acoustic latency still needs a console test.
-- Keep startup prefill intact through clock warmup and begin live decoding at the correct position, without skipping or repeating the prepared audio.
-- Reject unprimed audio startup and retain resources when device ownership is uncertain.
-- Fit classic 2D screens and transition endpoints consistently into the wide canvas.
+### KaiHEN 20261201.1
 
-## Experimental limits
+1. Create the `SD:/switch/izdoom/` folder if needed.
+2. Copy `izdoom.nro` to `SD:/switch/izdoom/izdoom.nro`.
+3. Open **IZDOOM** in hbmenu.
 
-- **The current audio queue lasts about 11 minutes 39 seconds per audio session.** Retained menu time also consumes this queue. Indefinite autonomous AudioOut is not implemented.
-- A Linux PC and IZ2S Platform are required for initial loading and audio setup. No PC PCM stream or recurring host AudioOut calls are used after audio starts.
-- Exact-build audibility, acoustic latency and airplane-mode operation still require physical Switch 2 verification. Desktop Vulkan audio/widescreen checks and mocked ownership tests are not console verification.
-- The public IZ2S 0.21 panel disables experimental resident graphics/audio by default. The installer does not enable those modes; retained/offline transitions need separate compatible configuration.
-- Internal identity remains `izdoom-prime18` / `0.18.2-experimental` for the platform's exact-image checks. This GitHub release is marked as a prerelease.
+When updating, keep the existing settings and saved games in `SD:/switch/izdoom/`.
 
-## Files
+[Installation and controls](INSTALL-IZ2S.md) · [Build from source](BUILD-FROM-SOURCE.md) · [Russian translation](RELEASE_NOTES.ru.md)
 
-- `IZDOOM-v0.18.2-IZ2S-bundle.zip`: recommended, both modules and the installer.
-- `IZDOOM-v0.18.2-IZ2S.izm`: game module only.
-- `IZDOOM-v0.18.2-AudioOut.izm`: required service module only.
-- `IZDOOM-v0.18.2-source.zip` / `.tar.gz`: complete corresponding sources, provider sources and shareware data.
-- `SHA256SUMS`: download checksums.
-
-The original shareware data retains its separate license. This unofficial project is not endorsed by id Software or Nintendo.
+The project is unofficial. The original DOOM shareware data retains its [separate license](LICENSES/DOOM1-SHAREWARE.txt).

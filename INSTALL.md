@@ -1,4 +1,5 @@
 # Installation
 
-For the complete game and AudioOut bundle, follow [INSTALL-IZ2S.md](INSTALL-IZ2S.md).
-To build the game and provider from source, see [BUILD-FROM-SOURCE.md](BUILD-FROM-SOURCE.md).
+See [INSTALL-IZ2S.md](INSTALL-IZ2S.md) for installation on IZ2S and KaiHEN, controls and save locations.
+
+See [BUILD-FROM-SOURCE.md](BUILD-FROM-SOURCE.md) to build the NRO and SD packages.
