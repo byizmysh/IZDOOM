@@ -6,7 +6,6 @@ IZDOOM is a native DOOM homebrew port for Nintendo Switch 2. It uses libounce an
 
 ## Project history
 
-- **October 24, 2026** — An early DOOM gameplay demo was shown on Switch 2. [Original video](https://x.com/byizmysh/status/2113856798604321045) · [Coverage](https://switch2unlock.com/en/news/doom-byizmysh-demo/)
 - **October 28, 2026** — IZDOOM 0.17.1 became the project's first public release. The game logic ran in an RV32 interpreter on the Switch 2 GPU. [Release and source](https://github.com/byizmysh/IZDOOM/releases/tag/v0.17.1) · [Original announcement](https://x.com/byizmysh/status/2115297151118950527)
 - **December 3, 2026** — IZDOOM 0.2.0 shipped as a standalone AArch64 NRO built with libounce. [Release](https://github.com/byizmysh/IZDOOM/releases/tag/v0.2.0) · [Build script](https://github.com/byizmysh/IZDOOM/blob/v0.2.0/tools/build-native.py) · [SHA-256 checksums](https://github.com/byizmysh/IZDOOM/releases/download/v0.2.0/SHA256SUMS)
 
