@@ -35,6 +35,6 @@ For manual installation, copy `izdoom.nro` to `SD:/iz2s/modules/izdoom/launcher.
 
 When updating, keep the existing settings and saved games in `SD:/switch/izdoom/`.
 
-[Installation and controls](INSTALL-IZ2S.md) · [Build from source](BUILD-FROM-SOURCE.md) · [Russian translation](RELEASE_NOTES.ru.md)
+[Installation and controls](INSTALL-IZ2S.md) · [Build from source](BUILD-FROM-SOURCE.md)
 
 The project is unofficial. The original DOOM shareware data retains its [separate license](LICENSES/DOOM1-SHAREWARE.txt).

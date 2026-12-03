@@ -42,7 +42,7 @@ async function main(platform, source, output, version) {
         {name: 'switch/' + file, bytes: program},
     ];
     for (const name of ['README.md', 'INSTALL-IZ2S.md', 'BUILD-FROM-SOURCE.md',
-        'RELEASE_NOTES.md', 'RELEASE_NOTES.ru.md', 'docs/VALIDATION.md', 'assets/izdoom-icon.png',
+        'RELEASE_NOTES.md', 'docs/VALIDATION.md', 'assets/izdoom-icon.png',
         'LICENSE', 'LICENSE-SCOPE.md', 'NOTICE.md', 'LICENSES/DOOM1-SHAREWARE.txt']) {
         files.push({name, bytes: await fs.readFile(path.join(root, name))});
     }
