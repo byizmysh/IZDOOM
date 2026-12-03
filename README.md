@@ -2,7 +2,7 @@
 
 <img src="assets/izdoom-icon.png" width="128" alt="IZDOOM">
 
-IZDOOM is a native DOOM homebrew port for Nintendo Switch 2. It uses libounce and runs directly from SD with **IZ2S 0.5.0** or **KaiHEN 20261201.1**. The bundle includes all nine maps of the first episode, the original sound effects and the OPL soundtrack.
+IZDOOM is a native DOOM homebrew port for Nintendo Switch 2. It uses libounce and runs directly from SD with **IZ2S** or **KaiHEN**. The bundle includes all nine maps of the first episode, the original sound effects and the OPL soundtrack.
 
 ## Download and install
 
