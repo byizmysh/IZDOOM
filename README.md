@@ -2,21 +2,24 @@
 
 <img src="assets/izdoom-icon.png" width="128" alt="IZDOOM">
 
-IZDOOM is a Nintendo Switch 2 homebrew port of DOOM. The native Switch 2 build uses libounce and runs from SD with **IZ2S 0.5.0** or **KaiHEN 20261201.1**. The first shareware episode and its OPL soundtrack are bundled in a single NRO.
+IZDOOM is a native DOOM homebrew port for Nintendo Switch 2. It uses libounce and runs directly from SD with **IZ2S 0.5.0** or **KaiHEN 20261201.1**. The bundle includes all nine maps of the first episode, the original sound effects and the OPL soundtrack.
 
-## Install
+## Download and install
+
+[NRO for IZ2S and KaiHEN](https://github.com/byizmysh/IZDOOM/releases/download/v0.2.0/izdoom.nro) · [IZA for the IZ2S App library](https://github.com/byizmysh/IZDOOM/releases/download/v0.2.0/izdoom.iza) · [SHA-256 checksums](https://github.com/byizmysh/IZDOOM/releases/download/v0.2.0/SHA256SUMS)
 
 - **IZ2S** — Import `izdoom.iza` through the desktop **App library** with the SD card mounted, import `izdoom.nro` through PC Link, or copy the NRO to `SD:/iz2s/modules/izdoom/launcher.nro`. Open **IZDOOM** in the console launcher.
 - **KaiHEN** — Copy `izdoom.nro` to `SD:/switch/izdoom/izdoom.nro` and open **IZDOOM** in hbmenu.
 
 The IZA import package contains the same executable as the standalone NRO.
 
-[Release notes](RELEASE_NOTES.md) · [Описание релиза на русском](RELEASE_NOTES.ru.md) · [Installation and controls](INSTALL-IZ2S.md) · [Build from source](BUILD-FROM-SOURCE.md) · [Validation](docs/VALIDATION.md)
+[Release notes](https://github.com/byizmysh/IZDOOM/releases/tag/v0.2.0) · [Installation and controls](INSTALL-IZ2S.md) · [Build from source](BUILD-FROM-SOURCE.md) · [Validation](docs/VALIDATION.md)
 
-## Native port
+## Gameplay
 
 - **Display** in the main menu switches between 4:3 and 16:9 and saves the choice immediately. The wider mode extends the game view, its border, the status bar and the automap while keeping the original menu lettering and HUD proportions.
-- The console mixes sound effects and OPL tracks at 48 kHz. A rolling AudioOut queue recycles buffers as they are played.
+- Move and strafe with the left stick, turn with the right stick and hold ZL to run. The D-pad also supports movement and menu navigation.
+- Sound effects and OPL music play on the console at 48 kHz, with separate volume controls.
 - Save slots and settings are shared between the two launchers at `SD:/switch/izdoom/`.
 - Once the selected launcher is running, gameplay is independent of the PC and network.
 
